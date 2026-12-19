@@ -645,7 +645,9 @@ header h1 small{font-size:11px;letter-spacing:0;margin-top:5px;opacity:.95;font-
 
 <!-- ========== MONITORING ========== -->
 <section id="p-mon" class="hide">
-  <div class="card"><h2>Filter Monitoring</h2><div id="agMonFilter"></div></div>
+  <div class="card"><h2>Filter Monitoring</h2><div id="agMonFilter"></div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="agSync" type="button">🔄 Sinkron SPPD dan Bukti Transfer</button></div>
+    <div class="hint" style="display:block">Menghubungkan otomatis bukti transfer yang belum terhubung ke SPPD berdasarkan nama penerima dan bulan tanggal berangkat.</div></div>
   <div id="agMonBody"></div>
 </section>
 <!-- ========== KONVERSI TAGIHAN (dari index-embed.html) ========== -->
@@ -1865,7 +1867,7 @@ async function onSppdFiles(list){
 function setActive(i){
   syncItems(); SP.active = i;
   $$("#pvS [data-card]").forEach(c => c.classList.toggle("hide", +c.dataset.card !== i));
-  $$("#pvS [data-act]").forEach(b => b.classList.toggle("on", +b.dataset.act === i));
+  $$("#pvS [data-pg]").forEach(b => b.classList.toggle("on", +b.dataset.pg === i));
   drawPdfPrev();
 }
 async function drawPdfPrev(){
@@ -1904,7 +1906,7 @@ function renderSppdPv(){
       <div><label class="l">Total Biaya (a + b)</label><input type="text" readonly data-i="${i}" data-k="total"></div>
     </div><div class="mt12" data-info="${i}"></div></div>`; }).join("");
   const tabs = SP.items.length > 1 ? SP.files.map((fl, fi) => { const its = SP.items.map((it,i) => ({it,i})).filter(x => x.it.fi === fi); if (!its.length) return "";
-    return `<div class="tabrow">${multi ? `<span class="mut">${esc(fl.file.name)}</span>` : ""}${its.map(x => `<button type="button" class="tbtn${x.i === SP.active ? " on" : ""}" data-act="${x.i}">Halaman ${x.it.page}</button>`).join("")}</div>`; }).join("") : "";
+    return `<div class="tabrow">${multi ? `<span class="mut">${esc(fl.file.name)}</span>` : ""}${its.map(x => `<button type="button" class="tbtn${x.i === SP.active ? " on" : ""}" data-pg="${x.i}">Halaman ${x.it.page}</button>`).join("")}</div>`; }).join("") : "";
   box.innerHTML = `<div class="card">
     <h2>Preview Data SPPD <span class="pill">${SP.files.length} file PDF</span></h2>
     <div class="note info">${SP.items.length} SPPD terdeteksi dari ${SP.files.length} file PDF. ${SP.items.length > 1 ? "Klik tombol Halaman untuk menampilkan datanya. " : ""}Periksa kembali dan perbaiki bila ada yang kurang tepat sebelum disimpan.</div>
@@ -1926,7 +1928,7 @@ function renderSppdPv(){
     else if (t.dataset.i !== undefined) updateSppd();
   };
   box.onclick = async e => {
-    const tb = e.target.closest("[data-act]"); if (tb){ setActive(+tb.dataset.act); return; }
+    const tb = e.target.closest("[data-pg]"); if (tb){ setActive(+tb.dataset.pg); return; }
     const rm = e.target.closest("[data-rm]");
     if (rm){ syncItems(); SP.items.splice(+rm.dataset.rm, 1); if (!SP.items.length){ SP = null; renderSppdPv(); return; } SP.active = Math.min(SP.active, SP.items.length - 1); renderSppdPv(); return; }
     if (e.target.closest("#sCancel")){ if (await askConfirm("Batalkan preview SPPD ini?", "Ya, batalkan")){ SP = null; renderSppdPv(); } }
@@ -2018,7 +2020,7 @@ async function saveSppd(){
     loadDB(true);
     SP.items = SP.items.filter((x,i) => !done.has(i));
     if (!SP.items.length) SP = null; else SP.active = 0;
-    renderSppdPv(); if (saved) toast(saved + " SPPD tersimpan ✔");
+    renderSppdPv(); if (saved){ toast("Data Berhasil Diupdate ✔"); window.scrollTo(0, 0); }
   }catch(e){ toast("Gagal menyimpan: " + e.message, true); }
   loading(false);
 }
@@ -2137,7 +2139,7 @@ async function saveTransfer(overwrite, all){
   syncTf(); const list = all ? TFL.slice() : [TF]; let n = 0;
   try{
     for (const e of list){ if (all){ TF = e; } if (await saveTf1(e, overwrite)){ n++; const i = TFL.indexOf(e); if (i >= 0) TFL.splice(i, 1); } else if (!all) break; }
-    loadDB(true); TF = TFL[0] || null; renderTfPv(); if (n) toast(n + " bukti transfer tersimpan ✔");
+    loadDB(true); TF = TFL[0] || null; renderTfPv(); if (n){ toast("Data Berhasil Diupdate ✔"); window.scrollTo(0, 0); }
   }catch(e){ toast("Gagal menyimpan: " + e.message, true); }
   loading(false);
 }
@@ -2224,6 +2226,38 @@ function renderDetail(){
       <td data-label="Aksi"><div class="acts">${f.fileUrl ? `<a class="ibtn" target="_blank" rel="noopener" href="${esc(f.fileUrl)}">Bukti</a>` : ""}<button class="ibtn" data-act="unl" data-id="${esc(f.id)}">Lepas</button><button class="ibtn d" data-act="delT" data-id="${esc(f.id)}">Hapus</button></div></td></tr>`).join("")}</tbody></table></div>` : `<div class="mut">Belum ada bukti transfer yang terhubung.</div>`}
     <div class="sumline">Total biaya: <b>${rp(t.total)}</b> · Bukti transfer: <b>${rp(t.tfSum)}</b> · ${d < 0 ? `Kekurangan <b style="color:var(--bad)">${rp(-d)}</b>` : d > 0 ? `Kelebihan <b style="color:#8a5a00">${rp(d)}</b>` : `<b style="color:var(--ok)">Sesuai</b>`}</div>`;
 }
+const tokSet = s => new Set(norm(s).split(" ").filter(Boolean));
+function nameMatch(a, b){
+  const x = norm(a), y = norm(b); if (!x || !y) return false; if (x === y) return true;
+  const A = [...tokSet(a)], B = [...tokSet(b)], [s, l] = A.length <= B.length ? [A, B] : [B, A];
+  const lev = (p, q) => { const d = Array.from({length:p.length + 1}, (_, i) => [i]); for (let j = 1; j <= q.length; j++) d[0][j] = j;
+    for (let i = 1; i <= p.length; i++) for (let j = 1; j <= q.length; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (p[i-1] === q[j-1] ? 0 : 1)); return d[p.length][q.length]; };
+  const tk = (p, q) => p === q || (p.length >= 5 && q.length >= 5 && lev(p, q) <= 1);   // toleransi 1 huruf salah (hasil OCR)
+  return s.length >= 2 && s.every(t => l.some(u => tk(t, u)));
+}
+function planSync(){
+  const teams = buildTeams(), keys = new Set(teams.map(t => t.key)), plan = [], amb = [], none = [];
+  DB.transfer.filter(f => (!f.teamKey || !keys.has(f.teamKey)) && isISO(f.tglKirim)).forEach(f => {
+    const ym = f.tglKirim.slice(0,7), cand = teams.filter(t => t.members.some(m => nameMatch(m.nama, f.namaPenerima)));
+    let c = cand.filter(t => monthDiff(t.tglB.slice(0,7), ym) === 0); if (!c.length) c = cand.filter(t => Math.abs(monthDiff(t.tglB.slice(0,7), ym)) <= 1);
+    if (c.length === 1) plan.push({f, t:c[0]}); else if (c.length > 1) amb.push(f); else none.push(f);
+  });
+  return {plan, amb, none};
+}
+async function syncAll(){
+  const {plan, amb, none} = planSync(), extra = (amb.length ? ` ${amb.length} ambigu (nama ada di lebih dari satu team) dilewati.` : "") + (none.length ? ` ${none.length} belum ada SPPD yang cocok.` : "");
+  if (!plan.length) return toast("Tidak ada bukti transfer yang bisa disinkronkan." + extra, !!extra);
+  if (!(await askConfirm(plan.length + " bukti transfer akan dihubungkan ke SPPD berdasarkan nama penerima dan bulan." + extra, "Sinkronkan"))) return;
+  loading(true, "Menyinkronkan…"); let fail = "";
+  for (const {f, t} of plan){
+    if (!fail){ try{ await post({action:"linkTransfer", id:f.id, teamKey:t.key}); }catch(e){ fail = e.message; } }
+    f.teamKey = t.key;
+  }
+  if (!fail) loadDB(true);
+  renderMon(); if (MD_KEY) renderDetail(); loading(false);
+  toast(fail ? plan.length + " bukti transfer tampil terhubung, tetapi belum tersimpan permanen: server Anggaran belum mendukung aksi linkTransfer (" + fail + ")" : plan.length + " bukti transfer berhasil disinkronkan ✔", !!fail);
+}
+$("#agSync").onclick = syncAll;
 async function runAct(act, id){
   const msg = {delS:"Hapus SPPD ini beserta file PDF-nya?", delT:"Hapus bukti transfer ini beserta filenya?", unl:"Lepaskan bukti transfer ini dari team?"}[act];
   if (!(await askConfirm(msg, act === "unl" ? "Lepaskan" : "Hapus"))) return;

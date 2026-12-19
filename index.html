@@ -1807,7 +1807,7 @@ $("#navAg").addEventListener("click", e => { const b = e.target.closest("button"
 $("#agClose").onclick = () => closeModal();
 $("#agModal").addEventListener("click", e => { if (e.target.id === "agModal") closeModal(); });
 function closeModal(){ $("#agModal").classList.add("hide"); MD_KEY = null; }
-window.__AG_APP = { loadDB, get DB(){ return DB; } };
+window.__AG_APP = { loadDB, buildTeams, get DB(){ return DB; } };
 shell.reload.ang = async () => { await loadDB(); renderPage(); toast("Data dimuat ulang"); };
 shell.init.ang = async () => { await loadDB(); renderPage(); };
 shell.enter.ang = p => go(p || page);
@@ -4634,8 +4634,16 @@ window.__LT_APP = { S, render, start: loadCfg, loadFiles, getSummary, prettyUnit
   }
   // ---- olah data ----
   function model(){
-    const lt = LT(), ag = AG(), mm = new Map(), g = ym => { if (!mm.has(ym)) mm.set(ym, {ym, tf:0, tfN:0, agS:0, agN:0, bbm:0, ltr:0, bN:0, lS:0, sN:0}); return mm.get(ym); };
+    const lt = LT(), ag = AG(), mm = new Map(), g = ym => { if (!mm.has(ym)) mm.set(ym, {ym, tf:0, tfN:0, agS:0, agU:0, agN:0, bbm:0, ltr:0, bN:0, lS:0, sN:0}); return mm.get(ym); };
     const bu = new Map(), su = new Map(), trx = [];
+    // Biop terpakai = bagian transfer yang sudah sesuai SPPD (maks. sebesar biaya SPPD team), dialokasikan ke bulan kirim transfer
+    (ag.buildTeams ? ag.buildTeams() : []).forEach(t => {
+      let sisa = +t.total || 0;
+      (t.tfs || []).slice().sort((a,b) => String(a.tglKirim).localeCompare(String(b.tglKirim))).forEach(f => {
+        if (!/^\d{4}-\d{2}/.test(f.tglKirim || "")) return;
+        const u = Math.max(0, Math.min(+f.nominal || 0, sisa)); sisa -= u; g(f.tglKirim.slice(0,7)).agU += u;
+      });
+    });
     (ag.DB.sppd || []).forEach(s => { if (/^\d{4}-\d{2}/.test(s.tglBerangkat || "")){ const r = g(s.tglBerangkat.slice(0,7)); r.agS += +s.total || 0; r.agN++; } });
     (ag.DB.transfer || []).forEach(t => { if (/^\d{4}-\d{2}/.test(t.tglKirim || "")){ const r = g(t.tglKirim.slice(0,7)); r.tf += +t.nominal || 0; r.tfN++; trx.push(t); } });
     lt.S.dl.files.forEach(f => {
@@ -4656,6 +4664,19 @@ window.__LT_APP = { S, render, start: loadCfg, loadFiles, getSummary, prettyUnit
       post:f => { f[5] = f[1] - f[4]; f[6] = f[1] ? f[4] / f[1] * 100 : null; }};
     const gab = {title:"Gabungan Rekap Anggaran dan Konversi Tagihan (BBM dan SPPD)", head:["Bulan","SPPD Anggaran (Keypoint)","SPPD Bukti (Konversi)","Selisih SPPD","BBM Liter","BBM Bukti (Konversi)","Total Bukti BBM + SPPD"], types:["s","rp","rp","rp","l","rp","rp"],
       rows:rows.map(r => [ymLbl(r.ym), r.agS, r.lS, r.agS - r.lS, r.ltr, r.bbm, used(r)]), post:f => { f[3] = f[1] - f[2]; }};
+    const laps = {title:"Laporan Pemakaian Sementara BIOP Rutin", head:["Bulan","Total Biop","Biaya SPPD","Biop Terpakai","Biop Belum Terpakai"], types:["s","rp","rp","rp","rp"],
+      rows:rows.map(r => [ymLbl(r.ym), r.tf, r.agS, r.agU, r.tf - r.agU]), post:f => { f[4] = f[1] - f[3]; },
+      ket:[["Total Biop","Total nominal dari bukti transfer yang dikirim ke petugas (menu Anggaran, dikelompokkan per bulan tanggal kirim)."],
+           ["Biaya SPPD","Total biaya yang tertera pada SPPD yang diupload di menu Anggaran (dikelompokkan per bulan tanggal berangkat)."],
+           ["Biop Terpakai","Bagian Biop yang sudah sesuai dengan SPPD: bukti transfer yang terhubung ke SPPD, paling besar senilai biaya SPPD team tersebut."],
+           ["Biop Belum Terpakai","Selisih Total Biop dengan Biop Terpakai: kelebihan dana (standby) dan transfer yang belum terhubung SPPD."]]};
+    const lapb = {title:"Laporan Pemakaian Biop Rutin", head:["Bulan","Total Biop","Total Pemakaian BBM","Total Pemakaian SPPD","Total Terpakai","Selisih"], types:["s","rp","rp","rp","rp","sel"],
+      rows:rows.map(r => [ymLbl(r.ym), r.tf, r.bbm, r.lS, used(r), r.tf - used(r)]), post:f => { f[4] = f[2] + f[3]; f[5] = f[1] - f[4]; },
+      ket:[["Total Biop","Total nominal dari bukti transfer (menu Anggaran)."],
+           ["Total Pemakaian BBM","Total pemakaian BBM UP2D Suluttenggo dari menu Konversi Tagihan."],
+           ["Total Pemakaian SPPD","Total pemakaian SPPD UP2D Suluttenggo dari menu Konversi Tagihan (lumpsum + reimburse)."],
+           ["Total Terpakai","Gabungan Total Pemakaian BBM dan Total Pemakaian SPPD."],
+           ["Selisih","Total Biop dikurangi Total Terpakai. Teks hijau = dana lebih, teks merah = dana minus."]]};
     const sel = a => a.filter(x => inP(x.ym));
     const bbmU = {title:"BBM per Unit (bukti Konversi)", head:["Bulan","Unit","Transaksi","Liter","Nominal"], types:["s","s","n","l","rp"], rows:sel(M.bu).sort((a,b) => a.ym.localeCompare(b.ym) || a.u.localeCompare(b.u)).map(x => [ymLbl(x.ym), x.u, x.n, x.l, x.rp])};
     const spU = {title:"SPPD per Unit (bukti Konversi)", head:["Bulan","Unit","Perjalanan","Lumpsum","Reimburse","Total"], types:["s","s","n","rp","rp","rp"], rows:sel(M.su).sort((a,b) => a.ym.localeCompare(b.ym) || a.u.localeCompare(b.u)).map(x => [ymLbl(x.ym), x.u, x.n, x.a, x.b, x.a + x.b])};
@@ -4664,17 +4685,20 @@ window.__LT_APP = { S, render, start: loadCfg, loadFiles, getSummary, prettyUnit
       rows:rows.map(r => [ymLbl(r.ym), r.tf, r.tfN, r.bbm, r.lS, used(r), r.tf - used(r), st(r)]), post:f => { f[5] = f[3] + f[4]; f[6] = f[1] - f[5]; f[7] = f[6] > 0 ? "Sisa dana" : f[6] < 0 ? "Kurang dana" : "Sesuai"; }};
     const tr = {title:"Daftar Transfer Dana (menu Anggaran)", head:["Tanggal Kirim","Penerima","Bank / Rekening","Nominal","Terhubung SPPD"], types:["s","s","s","rp","s"],
       rows:M.trx.filter(t => inP(t.tglKirim.slice(0,7))).sort((a,b) => a.tglKirim.localeCompare(b.tglKirim)).map(t => [t.tglKirim, t.namaPenerima, ((t.bankPenerima || "") + " " + (t.noRek || "")).trim(), +t.nominal || 0, t.teamKey ? "Ya" : "Belum"])};
-    return {rekap, gab, bbmU, spU, dana, tr, rows};
+    return {rekap, laps, lapb, gab, bbmU, spU, dana, tr, rows};
   }
   const cell = (v, t) => t === "rp" ? R$(v) : t === "n" ? Number(v || 0).toLocaleString("id-ID") : t === "l" ? Number(v || 0).toLocaleString("id-ID", {maximumFractionDigits:2}) : t === "pct" ? (v == null ? "-" : v.toFixed(1) + "%") :
+    t === "sel" ? `<span style="font-weight:700;color:${v < 0 ? "var(--bad)" : v > 0 ? "var(--ok)" : "inherit"}">${R$(v)}</span>` :
     t === "st" ? ({"Sisa dana":"g","Kurang dana":"r","Sesuai":"g"}[v] ? `<span class="pill ${{"Sisa dana":"g","Kurang dana":"r","Sesuai":"g"}[v]}">${v}</span>` : `<span class="pill y">${esc(v)}</span>`) : esc(v);
   function foot(T){
-    if (!T.post) return null; const f = T.head.map((h,i) => T.types[i] === "rp" || T.types[i] === "n" || T.types[i] === "l" ? T.rows.reduce((s,r) => s + (+r[i] || 0), 0) : ""); f[0] = "Total"; T.post(f); return f;
+    if (!T.post) return null; const f = T.head.map((h,i) => T.types[i] === "rp" || T.types[i] === "n" || T.types[i] === "l" || T.types[i] === "sel" ? T.rows.reduce((s,r) => s + (+r[i] || 0), 0) : ""); f[0] = "Total"; T.post(f); return f;
   }
   function tbl(T){
-    if (!T.rows.length) return `<div class="card"><h2>${T.title}</h2><div class="note">Belum ada data pada periode ini.</div></div>`;
-    const f = foot(T), num = i => ["rp","n","l","pct"].includes(T.types[i]) ? ' class="num"' : "";
-    return `<div class="card"><h2>${T.title}</h2><div class="tw"><table><thead><tr>${T.head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${T.rows.map(r => `<tr>${r.map((v,i) => `<td${num(i)}>${cell(v, T.types[i])}</td>`).join("")}</tr>`).join("")}</tbody>${f ? `<tfoot><tr>${f.map((v,i) => `<th${num(i)} style="text-align:${num(i) ? "right" : "left"}">${v === "" ? "" : cell(v, T.types[i]).replace(/<[^>]+>/g, "")}</th>`).join("")}</tr></tfoot>` : ""}</table></div></div>`;
+    if (!T.rows.length) return `<div class="card"><h2>${T.title}</h2><div class="note">Belum ada data pada periode ini.</div>${T.ket ? `<div class="note info" style="margin:10px 0 0"><b>Keterangan:</b><ul style="margin:6px 0 0 18px;padding:0">${T.ket.map(k => `<li><b>${k[0]}</b>: ${k[1]}</li>`).join("")}</ul></div>` : ""}</div>`;
+    const f = foot(T), num = i => ["rp","n","l","pct","sel"].includes(T.types[i]) ? ' class="num"' : "";
+    const ket = T.ket ? `<div class="note info" style="margin:10px 0 0"><b>Keterangan:</b><ul style="margin:6px 0 0 18px;padding:0">${T.ket.map(k => `<li><b>${k[0]}</b>: ${k[1]}</li>`).join("")}</ul></div>` : "";
+    const fst = (v,i) => T.types[i] === "sel" ? `;color:${v < 0 ? "#ffb3b3" : v > 0 ? "#9ff0c4" : "#fff"}` : "";
+    return `<div class="card"><h2>${T.title}</h2><div class="tw"><table><thead><tr>${T.head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${T.rows.map(r => `<tr>${r.map((v,i) => `<td${num(i)}>${cell(v, T.types[i])}</td>`).join("")}</tr>`).join("")}</tbody>${f ? `<tfoot><tr>${f.map((v,i) => `<th${num(i)} style="text-align:${num(i) ? "right" : "left"}${fst(v,i)}">${v === "" ? "" : cell(v, T.types[i]).replace(/<[^>]+>/g, "")}</th>`).join("")}</tr></tfoot>` : ""}</table></div>${ket}</div>`;
   }
   const kpi = (t, v, s, c) => `<div class="kpi"${c ? ` style="border-left-color:${c}"` : ""}><div class="t">${t}</div><div class="v" style="font-size:19px">${v}</div><div class="s">${s || ""}</div></div>`;
   // ringkasan berkas/unit yang terbaca (pembacaan sama dengan menu Monitoring Konversi Tagihan: BBM per berkas unit, SPPD per baris unit di sheet Rekapitulasi)
@@ -4699,20 +4723,21 @@ window.__LT_APP = { S, render, start: loadCfg, loadFiles, getSummary, prettyUnit
       const mx = Math.max(1, ...T.rows.map(r => Math.max(r.tf, r.bbm + r.lS)));
       h = `<div class="kpis">${kpi("Dana Ditransfer", R$(rk[1] || 0), "menu Anggaran")}${kpi("Pemakaian BBM", R$(rk[2] || 0), "bukti Konversi", "var(--acc)")}${kpi("Pemakaian SPPD", R$(rk[3] || 0), "bukti Konversi", "var(--acc)")}${kpi("Sisa / (Kurang) Dana", (rk[5] < 0 ? "(" + R$(-rk[5]) + ")" : R$(rk[5] || 0)), rk[6] == null ? "" : rk[6].toFixed(1) + "% terpakai", rk[5] < 0 ? "var(--bad)" : "var(--warn)")}</div>
         <div class="card"><h2>Grafik Dana vs Pemakaian per Bulan</h2><div class="lg"><span><i style="background:var(--pri)"></i>Dana ditransfer</span><span><i style="background:#00a39b"></i>Pemakaian BBM</span><span><i style="background:#f5a623"></i>Pemakaian SPPD</span></div>
-        ${T.rows.map(r => `<div class="rb"><b>${ymLbl(r.ym)}</b><div><div class="tr" style="background:var(--pri);width:${r.tf / mx * 100}%"></div><div style="display:flex;height:9px;border-radius:5px;overflow:hidden;width:${(r.bbm + r.lS) / mx * 100}%"><span style="background:#00a39b;width:${(r.bbm + r.lS) ? r.bbm / (r.bbm + r.lS) * 100 : 0}%"></span><span style="background:#f5a623;flex:1"></span></div><small>${R$(r.tf)} → ${R$(r.bbm + r.lS)}</small></div></div>`).join("") || '<div class="note">Belum ada data.</div>'}</div>` + tbl(T.rekap);
+        ${T.rows.map(r => `<div class="rb"><b>${ymLbl(r.ym)}</b><div><div class="tr" style="background:var(--pri);width:${r.tf / mx * 100}%"></div><div style="display:flex;height:9px;border-radius:5px;overflow:hidden;width:${(r.bbm + r.lS) / mx * 100}%"><span style="background:#00a39b;width:${(r.bbm + r.lS) ? r.bbm / (r.bbm + r.lS) * 100 : 0}%"></span><span style="background:#f5a623;flex:1"></span></div><small>${R$(r.tf)} → ${R$(r.bbm + r.lS)}</small></div></div>`).join("") || '<div class="note">Belum ada data.</div>'}</div>` + tbl(T.laps) + tbl(T.lapb);
     }else if (R.page === "gab") h = tbl(T.gab) + tbl(T.bbmU) + tbl(T.spU) + `<div class="note info">SPPD Anggaran = SPPD yang diinput di menu Anggaran (keypoint). SPPD Bukti = hasil konversi laporan perjalanan dinas per unit. Data Konversi Tagihan yang dipakai hanya unit UP2D Suluttenggo (unit lain tidak diikutkan). Data Anggaran tidak memuat unit, sehingga rincian per unit berasal dari Konversi Tagihan.</div>`;
     else h = tbl(T.dana) + tbl(T.tr) + `<div class="note info">Sisa / (Kurang) = dana yang ditransfer dikurangi total bukti transaksi BBM dan SPPD hasil konversi pada bulan yang sama.</div>`;
     $("#rkBody").innerHTML = h;
   }
   async function xls(){
     if (!R.loaded) return; const T = tables(), wb = new ExcelJS.Workbook();
-    [["Rekapitulasi", [T.rekap]], ["Gabungan", [T.gab, T.bbmU, T.spU]], ["Dana vs Bukti", [T.dana, T.tr]]].forEach(([nm, list]) => {
+    [["Rekapitulasi", [T.laps, T.lapb]], ["Gabungan", [T.gab, T.bbmU, T.spU]], ["Dana vs Bukti", [T.dana, T.tr]]].forEach(([nm, list]) => {
       const ws = wb.addWorksheet(nm); let r = 1;
       list.forEach(t => {
         ws.getCell(r, 1).value = t.title + " — " + (R.m === "all" ? "Tahun " + R.y : MON[+R.m-1] + " " + R.y); ws.getCell(r++, 1).font = {bold:true, size:12};
         const hd = ws.getRow(r++); t.head.forEach((h,i) => { const c = hd.getCell(i+1); c.value = h; c.font = {bold:true, color:{argb:"FFFFFFFF"}}; c.fill = {type:"pattern", pattern:"solid", fgColor:{argb:"FF0B5FA5"}}; });
         const all = t.rows.slice(), f = foot(t); if (f) all.push(f);
-        all.forEach((row, k) => { const x = ws.getRow(r++); row.forEach((v,i) => { const c = x.getCell(i+1); c.value = v; if (t.types[i] === "rp") c.numFmt = '"Rp" #,##0'; else if (t.types[i] === "l") c.numFmt = "#,##0.00"; else if (t.types[i] === "pct" && v != null){ c.value = v / 100; c.numFmt = "0.0%"; } if (f && k === all.length - 1) c.font = {bold:true}; }); });
+        all.forEach((row, k) => { const x = ws.getRow(r++); row.forEach((v,i) => { const c = x.getCell(i+1); c.value = v; if (t.types[i] === "rp" || t.types[i] === "sel") c.numFmt = '"Rp" #,##0;[Red]-"Rp" #,##0'; else if (t.types[i] === "l") c.numFmt = "#,##0.00"; else if (t.types[i] === "pct" && v != null){ c.value = v / 100; c.numFmt = "0.0%"; } if (f && k === all.length - 1) c.font = {bold:true}; if (t.types[i] === "sel") c.font = {bold:true, color:{argb: v < 0 ? "FFD64545" : v > 0 ? "FF1A9D57" : "FF000000"}}; }); });
+        if (t.ket){ ws.getCell(r, 1).value = "Keterangan:"; ws.getCell(r++, 1).font = {bold:true}; t.ket.forEach(k => { ws.getCell(r, 1).value = k[0] + ": " + k[1]; ws.getCell(r++, 1).font = {italic:true, size:10}; }); }
         r++;
       });
       ws.columns.forEach(c => c.width = 22);

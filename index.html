@@ -4663,14 +4663,21 @@ window.__LT_APP = { S, render, start: loadCfg, loadFiles, getSummary, prettyUnit
       rows:rows.map(r => [ymLbl(r.ym), r.tf, r.bbm, r.lS, used(r), r.tf - used(r), r.tf ? used(r) / r.tf * 100 : null]),
       post:f => { f[5] = f[1] - f[4]; f[6] = f[1] ? f[4] / f[1] * 100 : null; }};
     const gab = {title:"Gabungan Rekap Anggaran dan Konversi Tagihan (BBM dan SPPD)", head:["Bulan","SPPD Anggaran (Keypoint)","SPPD Bukti (Konversi)","Selisih SPPD","BBM Liter","BBM Bukti (Konversi)","Total Bukti BBM + SPPD"], types:["s","rp","rp","rp","l","rp","rp"],
-      rows:rows.map(r => [ymLbl(r.ym), r.agS, r.lS, r.agS - r.lS, r.ltr, r.bbm, used(r)]), post:f => { f[3] = f[1] - f[2]; }};
+      rows:rows.map(r => [ymLbl(r.ym), r.agS, r.lS, r.agS - r.lS, r.ltr, r.bbm, used(r)]), post:f => { f[3] = f[1] - f[2]; },
+      ket:[["Bulan","Periode data. SPPD Anggaran per bulan tanggal berangkat, bukti BBM dan SPPD per bulan berkas Konversi Tagihan."],
+           ["SPPD Anggaran (Keypoint)","Total biaya SPPD yang diinput di menu Anggaran (keypoint)."],
+           ["SPPD Bukti (Konversi)","Total SPPD UP2D Suluttenggo dari hasil konversi laporan perjalanan dinas (lumpsum + reimburse)."],
+           ["Selisih SPPD","SPPD Anggaran dikurangi SPPD Bukti. Positif = SPPD yang diinput belum ada bukti konversinya, negatif = bukti konversi lebih besar dari SPPD yang diinput."],
+           ["BBM Liter","Total liter BBM UP2D Suluttenggo dari bukti konversi."],
+           ["BBM Bukti (Konversi)","Total nominal BBM UP2D Suluttenggo dari bukti konversi."],
+           ["Total Bukti BBM + SPPD","BBM Bukti ditambah SPPD Bukti (SPPD Anggaran tidak ikut dihitung)."]]};
     const laps = {title:"Laporan Pemakaian Sementara BIOP Rutin", head:["Bulan","Total Biop","Biaya SPPD","Biop Terpakai","Biop Belum Terpakai"], types:["s","rp","rp","rp","rp"],
       rows:rows.map(r => [ymLbl(r.ym), r.tf, r.agS, r.agU, r.tf - r.agU]), post:f => { f[4] = f[1] - f[3]; },
       ket:[["Total Biop","Total nominal dari bukti transfer yang dikirim ke petugas (menu Anggaran, dikelompokkan per bulan tanggal kirim)."],
            ["Biaya SPPD","Total biaya yang tertera pada SPPD yang diupload di menu Anggaran (dikelompokkan per bulan tanggal berangkat)."],
            ["Biop Terpakai","Bagian Biop yang sudah sesuai dengan SPPD: bukti transfer yang terhubung ke SPPD, paling besar senilai biaya SPPD team tersebut."],
            ["Biop Belum Terpakai","Selisih Total Biop dengan Biop Terpakai: kelebihan dana (standby) dan transfer yang belum terhubung SPPD."]]};
-    const lapb = {title:"Laporan Pemakaian Biop Rutin", head:["Bulan","Total Biop","Total Pemakaian BBM","Total Pemakaian SPPD","Total Terpakai","Selisih"], types:["s","rp","rp","rp","rp","sel"],
+    const lapb = {title:"Laporan Pemakaian Biop Rutin", sub:"LPJ BBM dan SPPD yang sudah approval di Eyato", head:["Bulan","Total Biop","Total Pemakaian BBM","Total Pemakaian SPPD","Total Terpakai","Selisih"], types:["s","rp","rp","rp","rp","sel"],
       rows:rows.map(r => [ymLbl(r.ym), r.tf, r.bbm, r.lS, used(r), r.tf - used(r)]), post:f => { f[4] = f[2] + f[3]; f[5] = f[1] - f[4]; },
       ket:[["Total Biop","Total nominal dari bukti transfer (menu Anggaran)."],
            ["Total Pemakaian BBM","Total pemakaian BBM UP2D Suluttenggo dari menu Konversi Tagihan."],
@@ -4678,12 +4685,21 @@ window.__LT_APP = { S, render, start: loadCfg, loadFiles, getSummary, prettyUnit
            ["Total Terpakai","Gabungan Total Pemakaian BBM dan Total Pemakaian SPPD."],
            ["Selisih","Total Biop dikurangi Total Terpakai. Teks hijau = dana lebih, teks merah = dana minus."]]};
     const sel = a => a.filter(x => inP(x.ym));
-    const bbmU = {title:"BBM per Unit (bukti Konversi)", head:["Bulan","Unit","Transaksi","Liter","Nominal"], types:["s","s","n","l","rp"], rows:sel(M.bu).sort((a,b) => a.ym.localeCompare(b.ym) || a.u.localeCompare(b.u)).map(x => [ymLbl(x.ym), x.u, x.n, x.l, x.rp])};
-    const spU = {title:"SPPD per Unit (bukti Konversi)", head:["Bulan","Unit","Perjalanan","Lumpsum","Reimburse","Total"], types:["s","s","n","rp","rp","rp"], rows:sel(M.su).sort((a,b) => a.ym.localeCompare(b.ym) || a.u.localeCompare(b.u)).map(x => [ymLbl(x.ym), x.u, x.n, x.a, x.b, x.a + x.b])};
+    const bbmU = {title:"BBM per Unit (bukti Konversi)", head:["Bulan","Unit","Transaksi","Liter","Nominal"], types:["s","s","n","l","rp"], ket:[["Bulan","Periode berkas BBM pada Konversi Tagihan."],["Unit","Unit pemilik berkas BBM (hanya UP2D Suluttenggo)."],["Transaksi","Jumlah transaksi pengisian BBM pada bukti."],["Liter","Total liter BBM pada bukti."],["Nominal","Total nominal rupiah BBM pada bukti."]], rows:sel(M.bu).sort((a,b) => a.ym.localeCompare(b.ym) || a.u.localeCompare(b.u)).map(x => [ymLbl(x.ym), x.u, x.n, x.l, x.rp])};
+    const spU = {title:"SPPD per Unit (bukti Konversi)", head:["Bulan","Unit","Perjalanan","Lumpsum","Reimburse","Total"], types:["s","s","n","rp","rp","rp"], ket:[["Bulan","Periode berkas SPPD pada Konversi Tagihan."],["Unit","Unit pada sheet Rekapitulasi SPPD (hanya UP2D Suluttenggo)."],["Perjalanan","Jumlah perjalanan dinas pada bukti."],["Lumpsum","Total biaya lumpsum (uang harian/akomodasi tetap)."],["Reimburse","Total biaya yang diganti sesuai bukti (reimburse)."],["Total","Lumpsum ditambah Reimburse."]], rows:sel(M.su).sort((a,b) => a.ym.localeCompare(b.ym) || a.u.localeCompare(b.u)).map(x => [ymLbl(x.ym), x.u, x.n, x.a, x.b, x.a + x.b])};
     const st = (r) => !r.tf && !used(r) ? "-" : !used(r) ? "Belum ada bukti" : !r.tf ? "Belum ada transfer" : r.tf - used(r) > 0 ? "Sisa dana" : r.tf - used(r) < 0 ? "Kurang dana" : "Sesuai";
-    const dana = {title:"Dana yang Ditransfer vs Bukti Transaksi", head:["Bulan","Dana Ditransfer","Jml Transfer","Bukti BBM","Bukti SPPD","Total Bukti","Sisa / (Kurang)","Status"], types:["s","rp","n","rp","rp","rp","rp","st"],
-      rows:rows.map(r => [ymLbl(r.ym), r.tf, r.tfN, r.bbm, r.lS, used(r), r.tf - used(r), st(r)]), post:f => { f[5] = f[3] + f[4]; f[6] = f[1] - f[5]; f[7] = f[6] > 0 ? "Sisa dana" : f[6] < 0 ? "Kurang dana" : "Sesuai"; }};
+    const dana = {title:"Dana yang Ditransfer vs Bukti Transaksi", sub:"LPJ BBM dan SPPD yang sudah approval di Eyato", head:["Bulan","Dana Ditransfer","Jml Transfer","Bukti BBM","Bukti SPPD","Total Bukti","Sisa / (Kurang)","Status"], types:["s","rp","n","rp","rp","rp","rp","st"],
+      rows:rows.map(r => [ymLbl(r.ym), r.tf, r.tfN, r.bbm, r.lS, used(r), r.tf - used(r), st(r)]), post:f => { f[5] = f[3] + f[4]; f[6] = f[1] - f[5]; f[7] = f[6] > 0 ? "Sisa dana" : f[6] < 0 ? "Kurang dana" : "Sesuai"; },
+      ket:[["Bulan","Periode data. Dana per bulan tanggal kirim transfer, bukti per bulan berkas Konversi Tagihan."],
+           ["Dana Ditransfer","Total nominal bukti transfer yang dikirim ke petugas (menu Anggaran)."],
+           ["Jml Transfer","Jumlah transaksi transfer pada bulan tersebut."],
+           ["Bukti BBM","Total nominal BBM UP2D Suluttenggo dari Konversi Tagihan."],
+           ["Bukti SPPD","Total SPPD UP2D Suluttenggo dari Konversi Tagihan (lumpsum + reimburse)."],
+           ["Total Bukti","Bukti BBM ditambah Bukti SPPD."],
+           ["Sisa / (Kurang)","Dana Ditransfer dikurangi Total Bukti. Positif = sisa dana, negatif = kurang dana."],
+           ["Status","Sisa dana, Kurang dana, atau Sesuai. \"Belum ada bukti\" berarti dana sudah ditransfer tetapi bukti belum ada, \"Belum ada transfer\" berarti bukti ada tetapi belum ada transfer."]]};
     const tr = {title:"Daftar Transfer Dana (menu Anggaran)", head:["Tanggal Kirim","Penerima","Bank / Rekening","Nominal","Terhubung SPPD"], types:["s","s","s","rp","s"],
+      ket:[["Tanggal Kirim","Tanggal transfer dikirim."],["Penerima","Nama petugas penerima dana."],["Bank / Rekening","Bank dan nomor rekening penerima."],["Nominal","Nominal transfer."],["Terhubung SPPD","Ya = bukti transfer sudah dihubungkan ke SPPD di menu Anggaran. Belum = belum terhubung (dana standby)."]],
       rows:M.trx.filter(t => inP(t.tglKirim.slice(0,7))).sort((a,b) => a.tglKirim.localeCompare(b.tglKirim)).map(t => [t.tglKirim, t.namaPenerima, ((t.bankPenerima || "") + " " + (t.noRek || "")).trim(), +t.nominal || 0, t.teamKey ? "Ya" : "Belum"])};
     return {rekap, laps, lapb, gab, bbmU, spU, dana, tr, rows};
   }
@@ -4694,11 +4710,12 @@ window.__LT_APP = { S, render, start: loadCfg, loadFiles, getSummary, prettyUnit
     if (!T.post) return null; const f = T.head.map((h,i) => T.types[i] === "rp" || T.types[i] === "n" || T.types[i] === "l" || T.types[i] === "sel" ? T.rows.reduce((s,r) => s + (+r[i] || 0), 0) : ""); f[0] = "Total"; T.post(f); return f;
   }
   function tbl(T){
-    if (!T.rows.length) return `<div class="card"><h2>${T.title}</h2><div class="note">Belum ada data pada periode ini.</div>${T.ket ? `<div class="note info" style="margin:10px 0 0"><b>Keterangan:</b><ul style="margin:6px 0 0 18px;padding:0">${T.ket.map(k => `<li><b>${k[0]}</b>: ${k[1]}</li>`).join("")}</ul></div>` : ""}</div>`;
+    const subt = T.sub ? `<div class="mut" style="margin:-4px 0 10px;font-size:13px;font-style:italic">${T.sub}</div>` : "";
+    if (!T.rows.length) return `<div class="card"><h2>${T.title}</h2>${subt}<div class="note">Belum ada data pada periode ini.</div>${T.ket ? `<div class="note info" style="margin:10px 0 0"><b>Keterangan:</b><ul style="margin:6px 0 0 18px;padding:0">${T.ket.map(k => `<li><b>${k[0]}</b>: ${k[1]}</li>`).join("")}</ul></div>` : ""}</div>`;
     const f = foot(T), num = i => ["rp","n","l","pct","sel"].includes(T.types[i]) ? ' class="num"' : "";
     const ket = T.ket ? `<div class="note info" style="margin:10px 0 0"><b>Keterangan:</b><ul style="margin:6px 0 0 18px;padding:0">${T.ket.map(k => `<li><b>${k[0]}</b>: ${k[1]}</li>`).join("")}</ul></div>` : "";
     const fst = (v,i) => T.types[i] === "sel" ? `;color:${v < 0 ? "#ffb3b3" : v > 0 ? "#9ff0c4" : "#fff"}` : "";
-    return `<div class="card"><h2>${T.title}</h2><div class="tw"><table><thead><tr>${T.head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${T.rows.map(r => `<tr>${r.map((v,i) => `<td${num(i)}>${cell(v, T.types[i])}</td>`).join("")}</tr>`).join("")}</tbody>${f ? `<tfoot><tr>${f.map((v,i) => `<th${num(i)} style="text-align:${num(i) ? "right" : "left"}${fst(v,i)}">${v === "" ? "" : cell(v, T.types[i]).replace(/<[^>]+>/g, "")}</th>`).join("")}</tr></tfoot>` : ""}</table></div>${ket}</div>`;
+    return `<div class="card"><h2>${T.title}</h2>${subt}<div class="tw"><table><thead><tr>${T.head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${T.rows.map(r => `<tr>${r.map((v,i) => `<td${num(i)}>${cell(v, T.types[i])}</td>`).join("")}</tr>`).join("")}</tbody>${f ? `<tfoot><tr>${f.map((v,i) => `<th${num(i)} style="text-align:${num(i) ? "right" : "left"}${fst(v,i)}">${v === "" ? "" : cell(v, T.types[i]).replace(/<[^>]+>/g, "")}</th>`).join("")}</tr></tfoot>` : ""}</table></div>${ket}</div>`;
   }
   const kpi = (t, v, s, c) => `<div class="kpi"${c ? ` style="border-left-color:${c}"` : ""}><div class="t">${t}</div><div class="v" style="font-size:19px">${v}</div><div class="s">${s || ""}</div></div>`;
   // ringkasan berkas/unit yang terbaca (pembacaan sama dengan menu Monitoring Konversi Tagihan: BBM per berkas unit, SPPD per baris unit di sheet Rekapitulasi)
@@ -4734,6 +4751,7 @@ window.__LT_APP = { S, render, start: loadCfg, loadFiles, getSummary, prettyUnit
       const ws = wb.addWorksheet(nm); let r = 1;
       list.forEach(t => {
         ws.getCell(r, 1).value = t.title + " — " + (R.m === "all" ? "Tahun " + R.y : MON[+R.m-1] + " " + R.y); ws.getCell(r++, 1).font = {bold:true, size:12};
+        if (t.sub){ ws.getCell(r, 1).value = t.sub; ws.getCell(r++, 1).font = {italic:true, size:10}; }
         const hd = ws.getRow(r++); t.head.forEach((h,i) => { const c = hd.getCell(i+1); c.value = h; c.font = {bold:true, color:{argb:"FFFFFFFF"}}; c.fill = {type:"pattern", pattern:"solid", fgColor:{argb:"FF0B5FA5"}}; });
         const all = t.rows.slice(), f = foot(t); if (f) all.push(f);
         all.forEach((row, k) => { const x = ws.getRow(r++); row.forEach((v,i) => { const c = x.getCell(i+1); c.value = v; if (t.types[i] === "rp" || t.types[i] === "sel") c.numFmt = '"Rp" #,##0;[Red]-"Rp" #,##0'; else if (t.types[i] === "l") c.numFmt = "#,##0.00"; else if (t.types[i] === "pct" && v != null){ c.value = v / 100; c.numFmt = "0.0%"; } if (f && k === all.length - 1) c.font = {bold:true}; if (t.types[i] === "sel") c.font = {bold:true, color:{argb: v < 0 ? "FFD64545" : v > 0 ? "FF1A9D57" : "FF000000"}}; }); });

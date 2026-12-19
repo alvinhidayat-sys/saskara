@@ -460,6 +460,11 @@ body.lt-noscroll{overflow:hidden}
 @media(max-width:520px){#lt-app .brow{grid-template-columns:1fr auto}
 #lt-app .brow .track{grid-column:1/-1;order:3}}
 
+/* ===== Anggaran: tab halaman / nama foto & preview PDF ===== */
+.tabrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.tbtn{cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--pri-d);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbtn.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.pdfcv{display:block;max-width:100%;height:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:#fff}
 /* ===== header: logo kanan mengecil/membesar mengikuti lebar halaman ===== */
 header img.logo:not(.logo-l){height:clamp(20px,3.3vw,42px);max-width:30vw;width:auto}
 /* ===== header: judul SASKARA di tengah ===== */
@@ -608,8 +613,8 @@ header h1 small{font-size:11px;letter-spacing:0;margin-top:5px;opacity:.95;font-
 <section id="p-sppd" class="hide">
   <div class="card">
     <h2>Upload SPPD</h2>
-    <div class="drop" id="dzS" tabindex="0"><div class="ico">📄</div><b>Browse atau Drag &amp; Drop file SPPD (.pdf)</b><span>Satu file per tenaga kerja. Data akan dibaca otomatis dan ditampilkan sebagai preview.</span></div>
-    <input type="file" id="fS" accept="application/pdf,.pdf" class="hide">
+    <div class="drop" id="dzS" tabindex="0"><div class="ico">📄</div><b>Browse atau Drag &amp; Drop file SPPD (.pdf)</b><span>Maksimal 10 file PDF sekaligus. Satu file boleh berisi lebih dari satu SPPD. Data dibaca otomatis dan ditampilkan sebagai preview.</span></div>
+    <input type="file" id="fS" accept="application/pdf,.pdf" multiple class="hide">
   </div>
   <div id="pvS"></div>
 </section>
@@ -618,8 +623,8 @@ header h1 small{font-size:11px;letter-spacing:0;margin-top:5px;opacity:.95;font-
 <section id="p-tf" class="hide">
   <div class="card">
     <h2>Upload Bukti Transfer</h2>
-    <div class="drop" id="dzT" tabindex="0"><div class="ico">🧾</div><b>Browse atau Drag &amp; Drop bukti transfer (gambar / .pdf)</b><span>Screenshot m-banking, foto struk atau PDF. Data akan dibaca otomatis dan ditampilkan sebagai preview.</span></div>
-    <input type="file" id="fT" accept="image/*,application/pdf,.pdf" class="hide">
+    <div class="drop" id="dzT" tabindex="0"><div class="ico">🧾</div><b>Browse atau Drag &amp; Drop bukti transfer (gambar / .pdf)</b><span>Screenshot m-banking, foto struk atau PDF. Maksimal 20 file sekaligus. Data dibaca otomatis dan ditampilkan sebagai preview.</span></div>
+    <input type="file" id="fT" accept="image/*,application/pdf,.pdf" multiple class="hide">
   </div>
   <div id="pvT"></div>
 </section>
@@ -1511,6 +1516,13 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(msg, err){ const t=$("#toast"); t.textContent=msg; t.className="show"+(err?" err":""); clearTimeout(toast.h); toast.h=setTimeout(()=>t.className="",3600); }
+function askConfirm(msg, okText){
+  return new Promise(res => {
+    $("#cfmMsg").textContent = msg; $("#cfmOk").textContent = okText || "Lanjutkan"; $("#cfm").classList.remove("hide");
+    const done = v => { $("#cfm").classList.add("hide"); $("#cfmOk").onclick = $("#cfmNo").onclick = null; res(v); };
+    $("#cfmOk").onclick = () => done(true); $("#cfmNo").onclick = () => done(false);
+  });
+}
 function loading(on,msg){ const l=$("#ld"); l.textContent = msg || "Memuat data…"; l.classList.toggle("show", on); }
 function setStatus(ok){ shell.status("ang", ok); }
 const MONTHS = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
@@ -1536,10 +1548,17 @@ function fileToB64(file){
 function bindDrop(dz, input, handler){
   dz.onclick = () => input.click();
   dz.onkeydown = e => { if (e.key==="Enter" || e.key===" "){ e.preventDefault(); input.click(); } };
-  input.onchange = () => { const f = input.files[0]; input.value = ""; if (f) handler(f); };
+  input.onchange = () => { const f = [...input.files]; input.value = ""; if (f.length) handler(f); };
   ["dragenter","dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("over"); }));
   ["dragleave","drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("over"); }));
-  dz.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) handler(f); });
+  dz.addEventListener("drop", e => { const f = [...e.dataTransfer.files]; if (f.length) handler(f); });
+}
+const PDFC = new WeakMap();
+function getPdf(file){ if (!PDFC.has(file)) PDFC.set(file, file.arrayBuffer().then(b => pdfjsLib.getDocument({data:new Uint8Array(b)}).promise)); return PDFC.get(file); }
+async function ocrPage(file, n){
+  const page = await (await getPdf(file)).getPage(n), vp = page.getViewport({scale:2.2});
+  const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+  await page.render({canvasContext:c.getContext("2d"), viewport:vp}).promise; return ocrLines(c);
 }
 
 /* ===================== PEMBACA PDF / GAMBAR ===================== */
@@ -1650,12 +1669,28 @@ function parseSppd(lines){
       if (/^\s*(?:s\.?\s*\/?\s*d\.?|sampai(?:\s+dengan)?|hingga|[-–—])\s*$/i.test(full.slice(ds[k].e, ds[k+1].i))){ f.tglB = f.tglB || ds[k].iso; f.tglK = f.tglK || ds[k+1].iso; break; }
     }
   }
-  f.lumpsum   = amtAt(lines, "jumlah\\s*\\(\\s*A\\s*\\)") || amtAt(lines, "lump\\s*-?\\s*sum|uang\\s+harian|uang\\s+saku|uang\\s+makan|biaya\\s+harian");
-  f.reimburse = amtAt(lines, "jumlah\\s*\\(\\s*B\\s*\\)") || amtAt(lines, "reimburs\\w*");
-  f.totalPdf  = amtAt(lines, "total\\s+biaya|jumlah\\s+biaya", true) || amtAt(lines, "total", true);
-  if (f.totalPdf && f.lumpsum && !f.reimburse && f.totalPdf > f.lumpsum) f.reimburse = f.totalPdf - f.lumpsum;
-  if (f.totalPdf && !f.lumpsum && f.reimburse && f.totalPdf > f.reimburse) f.lumpsum = f.totalPdf - f.reimburse;
-  if (f.totalPdf && !f.lumpsum && !f.reimburse) f.lumpsum = f.totalPdf;
+  // kandidat nominal pada baris berlabel (atau 1-2 baris sesudahnya; label tepat boleh 1 baris sebelumnya)
+  const near = (src, last, back) => {
+    const re = new RegExp("(?:^|[^A-Za-z])(?:" + src + ")(?![A-Za-z])", "i"), out = [];
+    lines.forEach((l,i) => { if (!re.test(l)) return;
+      const lab = /jumlah|total|mohon|nomor\s+rekening/i, n1 = lines[i+1] || "", n2 = lines[i+2] || "";
+      let a = amounts(l); if (!a.length && !lab.test(n1)) a = amounts(n1); if (!a.length && !lab.test(n1) && !lab.test(n2)) a = amounts(n2); if (!a.length && back && /^[\sRp.,\d]+$/i.test(lines[i-1] || "")) a = amounts(lines[i-1]);
+      if (a.length) out.push(a[a.length-1]); });
+    return last ? out.reverse() : out;
+  };
+  const sumBetween = (s, e) => { let on = false, t = 0; for (const l of lines){ if (!on){ if (s.test(l)) on = true; continue; } if (e.test(l)) break; if (!/jumlah|total/i.test(l)) amounts(l).forEach(v => t += v); } return t; };
+  const nz = a => a.filter(Boolean);
+  const A = near("jumlah\\s*\\(\\s*A\\s*\\)", false, true).concat(near("lump\\s*-?\\s*sum|uang\\s+harian|uang\\s+saku|uang\\s+makan|biaya\\s+harian"), [sumBetween(/lump\s*-?\s*sum/i, /jumlah\s*\(\s*A|reimburs/i)]);
+  const B = near("jumlah\\s*\\(\\s*B\\s*\\)", false, true).concat([sumBetween(/b\.\s*reimburs|^\s*reimburs/i, /jumlah\s*\(\s*B|total\s+biaya|mohon/i)], near("reimburs\\w*"));
+  const T = near("total\\s+biaya|jumlah\\s+biaya|\\(\\s*A\\s*\\+\\s*B\\s*\\)", true, true).concat(near("total", true));
+  const cA = nz(A), cB = nz(B), cT = nz(T);
+  let a = 0, b = 0, t = 0, ok = false;
+  outer: for (const x of (cA.length ? cA : [0])) for (const y of (cB.length ? cB : [0])) for (const z of cT){ if (x + y === z){ a = x; b = y; t = z; ok = true; break outer; } }
+  if (!ok){
+    a = cA[0] || 0; b = cB[0] || 0; t = cT[0] || 0;
+    if (t && a && !b && t > a) b = t - a; else if (t && b && !a && t > b) a = t - b; else if (t && !a && !b) a = t;
+  }
+  f.lumpsum = a; f.reimburse = b; f.totalPdf = t;
   return f;
 }
 
@@ -1729,7 +1764,7 @@ let page = "sppd";
 const pending = () => !!(SP || TF);
 async function go(p){
   if (p !== page && pending() && !(await askConfirm("Data pada preview belum disimpan. Pindah menu?", "Pindah menu"))) return;
-  if (p !== page){ SP = null; TF = null; }
+  if (p !== page){ SP = null; TF = null; TFL = []; }
   page = p;
   $$("#navAg button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
   shell.show("ang", p);
@@ -1746,27 +1781,61 @@ shell.reload.ang = async () => { await loadDB(); renderPage(); toast("Data dimua
 shell.init.ang = async () => { await loadDB(); renderPage(); };
 shell.enter.ang = p => go(p || page);
 shell.dirty.ang = () => pending();
-shell.leave.ang = () => { SP = null; TF = null; };
+shell.leave.ang = () => { SP = null; TF = null; TFL = []; };
 
 /* ===================== MENU SPPD ===================== */
+const MAXS = 10, MAXT = 20;
 let SP = null;
-bindDrop($("#dzS"), $("#fS"), onSppdFile);
-async function onSppdFile(file){
-  if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return toast("File SPPD harus berformat .pdf", true);
-  loading(true, "Membaca PDF…");
-  try{
-    let pages = await pdfPages(file), src = "teks PDF";
-    if (pages.flat().join("").length < 40){ loading(true, "PDF hasil scan, membaca dengan OCR…"); pages = await pdfOcrPages(file); src = "OCR (PDF hasil scan)"; }
-    // satu PDF bisa berisi banyak SPPD (1 halaman per orang) + Nota Dinas: ambil hanya halaman SPPD
-    const isSppd = l => { const x = l.join(" "); return /perjalanan\s+dinas/i.test(x) && /(nomor\s+sppd|tempat\s+tujuan)/i.test(x); };
-    let sel = pages.map((l,i) => ({l, i})).filter(x => isSppd(x.l));
-    if (!sel.length) sel = [{l:pages.flat(), i:0}];
-    SP = {file, src, nPages:pages.length, items:sel.map(x => ({page:x.i+1, f:parseSppd(x.l)})),
-      lines:pages.map((l,i) => "--- Halaman " + (i+1) + " ---\n" + l.join("\n")).join("\n"), link:{on:false, wide:false, sel:{}}};
-    renderSppdPv();
-    toast(`${SP.items.length} SPPD terdeteksi dari ${pages.length} halaman`);
-  }catch(e){ toast("Gagal membaca PDF: " + e.message, true); }
+bindDrop($("#dzS"), $("#fS"), onSppdFiles);
+async function onSppdFiles(list){
+  let files = list.filter(f => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+  if (!files.length) return toast("File SPPD harus berformat .pdf", true);
+  const room = MAXS - (SP ? SP.files.length : 0);
+  if (room <= 0) return toast("Maksimal " + MAXS + " file PDF SPPD", true);
+  if (files.length > room){ toast("Maksimal " + MAXS + " file, hanya " + room + " file pertama yang diproses", true); files = files.slice(0, room); }
+  if (SP) syncItems(); else SP = {files:[], items:[], active:0, tok:0, link:{on:false, wide:false, sel:{}}};
+  const first = SP.items.length; let added = 0;
+  for (let k = 0; k < files.length; k++){
+    const file = files[k];
+    loading(true, "Membaca PDF " + (k+1) + "/" + files.length + ": " + file.name);
+    try{
+      let pages = await pdfPages(file), src = "teks PDF";
+      if (pages.flat().join("").length < 40){ loading(true, "PDF hasil scan, membaca dengan OCR…"); pages = await pdfOcrPages(file); src = "OCR"; }
+      // satu PDF bisa berisi banyak SPPD (1 halaman per orang) + Nota Dinas: ambil hanya halaman SPPD
+      const isSppd = l => { const x = l.join(" "); return /perjalanan\s+dinas/i.test(x) && /(nomor\s+sppd|tempat\s+tujuan)/i.test(x); };
+      let sel = pages.map((l,i) => ({l, i})).filter(x => isSppd(x.l));
+      if (!sel.length) sel = [{l:pages.flat(), i:0}];
+      const fi = SP.files.length; SP.files.push({file, src, nPages:pages.length});
+      for (const x of sel){
+        let f = parseSppd(x.l);
+        if (!f.lumpsum && !f.reimburse && !f.totalPdf && src === "teks PDF"){   // nominal tidak terbaca: coba OCR halaman itu
+          try{ loading(true, "Nominal belum terbaca, OCR halaman " + (x.i+1) + "…"); const g = parseSppd(await ocrPage(file, x.i+1));
+            if (g.lumpsum || g.reimburse || g.totalPdf) f = Object.assign(g, {noSppd:f.noSppd || g.noSppd, nama:f.nama || g.nama, tujuan:f.tujuan || g.tujuan, tglB:f.tglB || g.tglB, tglK:f.tglK || g.tglK}); }catch(e){}
+        }
+        SP.items.push({fi, page:x.i+1, f}); added++;
+      }
+    }catch(e){ toast("Gagal membaca " + file.name + ": " + e.message, true); }
+  }
   loading(false);
+  if (!SP.items.length){ SP = null; renderSppdPv(); return; }
+  SP.active = Math.min(first, SP.items.length - 1);
+  renderSppdPv(); toast(added + " SPPD terdeteksi dari " + files.length + " file");
+}
+function setActive(i){
+  syncItems(); SP.active = i;
+  $$("#pvS [data-card]").forEach(c => c.classList.toggle("hide", +c.dataset.card !== i));
+  $$("#pvS [data-act]").forEach(b => b.classList.toggle("on", +b.dataset.act === i));
+  drawPdfPrev();
+}
+async function drawPdfPrev(){
+  const d = $("#pvPdf"), cv = $("#pvCv"); if (!d || !d.open || !SP || !SP.items[SP.active]) return;
+  const it = SP.items[SP.active], tok = ++SP.tok;
+  try{
+    const pg = await (await getPdf(SP.files[it.fi].file)).getPage(it.page), v0 = pg.getViewport({scale:1}), vp = pg.getViewport({scale:Math.min(2, 900 / v0.width)});
+    if (tok !== SP.tok) return; const c2 = document.createElement("canvas"); c2.width = vp.width; c2.height = vp.height;
+    await pg.render({canvasContext:c2.getContext("2d"), viewport:vp}).promise;
+    if (tok !== SP.tok) return; cv.width = vp.width; cv.height = vp.height; cv.getContext("2d").drawImage(c2, 0, 0);
+  }catch(e){}
 }
 const itemEl = (i,k) => document.querySelector(`[data-i="${i}"][data-k="${k}"]`);
 function readItems(){
@@ -1780,8 +1849,9 @@ function syncItems(){
 function renderSppdPv(){
   const box = $("#pvS");
   if (!SP){ box.innerHTML = ""; return; }
-  const cards = SP.items.map((it,i) => { const f = it.f; return `<div class="spi">
-    <div class="row"><b>SPPD ${i+1}</b><span class="pill">Halaman ${it.page}</span><span class="sp"></span><button class="ibtn d" type="button" data-rm="${i}">Hapus dari daftar</button></div>
+  const multi = SP.files.length > 1;
+  const cards = SP.items.map((it,i) => { const f = it.f; return `<div class="spi${i === SP.active ? "" : " hide"}" data-card="${i}">
+    <div class="row"><b>SPPD ${i+1}</b><span class="pill">Halaman ${it.page}</span>${multi ? `<span class="pill">${esc(SP.files[it.fi].file.name)}</span>` : ""}<span class="sp"></span><button class="ibtn d" type="button" data-rm="${i}">Hapus dari daftar</button></div>
     <div class="fgrid mt12">
       <div><label class="l">Nomor SPPD</label><input type="text" data-i="${i}" data-k="noSppd" value="${esc(f.noSppd)}"></div>
       <div><label class="l">Nama</label><input type="text" data-i="${i}" data-k="nama" value="${esc(f.nama)}"></div>
@@ -1792,16 +1862,19 @@ function renderSppdPv(){
       <div><label class="l">b. Reimburse (Rp)</label><input type="text" inputmode="numeric" class="mny" data-i="${i}" data-k="reimburse" value="${nf(f.reimburse)}"></div>
       <div><label class="l">Total Biaya (a + b)</label><input type="text" readonly data-i="${i}" data-k="total"></div>
     </div><div class="mt12" data-info="${i}"></div></div>`; }).join("");
+  const tabs = SP.items.length > 1 ? SP.files.map((fl, fi) => { const its = SP.items.map((it,i) => ({it,i})).filter(x => x.it.fi === fi); if (!its.length) return "";
+    return `<div class="tabrow">${multi ? `<span class="mut">${esc(fl.file.name)}</span>` : ""}${its.map(x => `<button type="button" class="tbtn${x.i === SP.active ? " on" : ""}" data-act="${x.i}">Halaman ${x.it.page}</button>`).join("")}</div>`; }).join("") : "";
   box.innerHTML = `<div class="card">
-    <h2>Preview Data SPPD <span class="pill">${esc(SP.file.name)}</span></h2>
-    <div class="note info">${SP.items.length} SPPD terdeteksi dari ${SP.nPages} halaman (sumber: ${esc(SP.src)}). Periksa kembali dan perbaiki bila ada yang kurang tepat sebelum disimpan.</div>
-    ${cards || '<div class="note">Tidak ada SPPD pada daftar.</div>'}
+    <h2>Preview Data SPPD <span class="pill">${SP.files.length} file PDF</span></h2>
+    <div class="note info">${SP.items.length} SPPD terdeteksi dari ${SP.files.length} file PDF. ${SP.items.length > 1 ? "Klik tombol Halaman untuk menampilkan datanya. " : ""}Periksa kembali dan perbaiki bila ada yang kurang tepat sebelum disimpan.</div>
+    ${tabs}${cards || '<div class="note">Tidak ada SPPD pada daftar.</div>'}
     <div id="sInfo"></div>
     <div class="fg mt12"><label class="chip"><input type="checkbox" id="sLink"${SP.link.on ? " checked" : ""}> Sudah ada bukti transfer</label></div>
     <div id="sCand"></div>
-    <details class="dbg"><summary>Lihat teks hasil baca (${SP.nPages} halaman)</summary><pre>${esc(SP.lines)}</pre></details>
+    <details class="dbg" id="pvPdf"><summary>Preview File PDF</summary><canvas id="pvCv" class="pdfcv"></canvas></details>
     <div class="sticky-save"><button class="btn sec" id="sCancel" type="button">Batal</button><button class="btn ok" id="sSave" type="button"${SP.items.length ? "" : " disabled"}>💾 Simpan ${SP.items.length} SPPD</button></div>
   </div>`;
+  $("#pvPdf").ontoggle = drawPdfPrev;
   box.oninput = e => { if (e.target.dataset.i !== undefined) updateSppd(); };
   box.onfocusout = e => { if (e.target.classList && e.target.classList.contains("mny")) e.target.value = nf(num(e.target.value)); };
   box.onchange = e => {
@@ -1812,8 +1885,9 @@ function renderSppdPv(){
     else if (t.dataset.i !== undefined) updateSppd();
   };
   box.onclick = async e => {
+    const tb = e.target.closest("[data-act]"); if (tb){ setActive(+tb.dataset.act); return; }
     const rm = e.target.closest("[data-rm]");
-    if (rm){ syncItems(); SP.items.splice(+rm.dataset.rm, 1); renderSppdPv(); return; }
+    if (rm){ syncItems(); SP.items.splice(+rm.dataset.rm, 1); if (!SP.items.length){ SP = null; renderSppdPv(); return; } SP.active = Math.min(SP.active, SP.items.length - 1); renderSppdPv(); return; }
     if (e.target.closest("#sCancel")){ if (await askConfirm("Batalkan preview SPPD ini?", "Ya, batalkan")){ SP = null; renderSppdPv(); } }
     else if (e.target.closest("#sSave")) saveSppd(false);
   };
@@ -1875,8 +1949,8 @@ function renderCand(gs){
         <div class="sumline">Transfer terhubung: <b>${rp(sum)}</b> · Total biaya team: <b>${rp(g.total)}</b> · ${diff < 0 ? `Kekurangan <b style="color:var(--bad)">${rp(-diff)}</b>` : diff > 0 ? `Kelebihan <b style="color:#8a5a00">${rp(diff)}</b>` : "<b style='color:var(--ok)'>Sesuai</b>"}</div>`;
     }).join("") + `</div>`;
 }
-async function saveSppd(overwrite){
-  const items = readItems();
+async function saveSppd(){
+  syncItems(); const items = readItems();
   for (let i = 0; i < items.length; i++){
     const s = items[i], n = "SPPD " + (i+1) + ": ";
     if (!s.nama) return toast(n + "nama wajib diisi", true);
@@ -1886,45 +1960,68 @@ async function saveSppd(overwrite){
     if (s.lumpsum + s.reimburse <= 0) return toast(n + "biaya (lumpsum / reimburse) belum terisi", true);
   }
   const links = SP.link.on ? groupsOf(items).map(g => ({tujuan:g.tujuan, tglBerangkat:g.tglB, tglKembali:g.tglK, ids:[...(SP.link.sel[g.key] || [])]})).filter(l => l.ids.length) : [];
-  loading(true, "Menyimpan data & mengunggah file…");
+  let saved = 0; const done = new Set();
   try{
-    const j = await post({action:"saveSppd", items, links, overwrite:!!overwrite, file:{name:SP.file.name, mime:"application/pdf", base64:await fileToB64(SP.file)}});
-    if (j.duplicate){ loading(false); if (await askConfirm(j.error + " Timpa data lama?", "Timpa")) return saveSppd(true); return; }
-    await loadDB(); const n = items.length; SP = null; renderSppdPv(); toast(n + " SPPD tersimpan ✔");
+    for (let fi = 0; fi < SP.files.length; fi++){
+      const idx = SP.items.map((x,i) => x.fi === fi ? i : -1).filter(i => i >= 0); if (!idx.length) continue;
+      const its = idx.map(i => items[i]), fl = SP.files[fi].file, gk = new Set(its.map(s => teamKeyOf(s.tujuan, s.tglBerangkat, s.tglKembali)));
+      const lk = links.filter(l => gk.has(teamKeyOf(l.tujuan, l.tglBerangkat, l.tglKembali)));
+      loading(true, "Menyimpan " + fl.name + "…");
+      const body = {action:"saveSppd", items:its, links:lk, overwrite:false, file:{name:fl.name, mime:"application/pdf", base64:await fileToB64(fl)}};
+      let j = await post(body);
+      if (j.duplicate){ loading(false); if (!(await askConfirm(j.error + " Timpa data lama? (" + fl.name + ")", "Timpa"))) continue; loading(true, "Menimpa " + fl.name + "…"); j = await post(Object.assign(body, {overwrite:true})); }
+      idx.forEach(i => done.add(i)); saved += its.length;
+    }
+    await loadDB();
+    SP.items = SP.items.filter((x,i) => !done.has(i));
+    if (!SP.items.length) SP = null; else SP.active = 0;
+    renderSppdPv(); if (saved) toast(saved + " SPPD tersimpan ✔");
   }catch(e){ toast("Gagal menyimpan: " + e.message, true); }
   loading(false);
 }
 
 /* ===================== MENU BUKTI TRANSFER ===================== */
-let TF = null;
-bindDrop($("#dzT"), $("#fT"), onTfFile);
-async function onTfFile(file){
+let TF = null, TFL = [];
+bindDrop($("#dzT"), $("#fT"), onTfFiles);
+async function readTfFile(file){
   const isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf", isImg = /^image\//.test(file.type);
-  if (!isPdf && !isImg) return toast("Bukti transfer harus berupa gambar atau PDF", true);
-  loading(true, "Membaca bukti transfer…");
-  try{
-    let lines, src, img = null, upload;
-    if (isImg){
-      img = await prepImage(file); lines = await ocrLines(img.canvas); src = "OCR gambar";
-      upload = {name:file.name.replace(/\.[^.]+$/,"") + ".jpg", mime:"image/jpeg", base64:img.b64};
-    }else{
-      lines = await pdfLines(file); src = "teks PDF";
-      if (lines.join("").length < 40){ loading(true, "PDF hasil scan, membaca dengan OCR…"); lines = await pdfOcr(file); src = "OCR (PDF hasil scan)"; }
-      upload = {name:file.name, mime:"application/pdf", base64:await fileToB64(file)};
-    }
-    TF = {file, upload, img, lines, f:parseTransfer(lines), src, link:{on:false, wide:false, key:""}};
-    renderTfPv();
-  }catch(e){ toast("Gagal membaca file: " + e.message, true); }
-  loading(false);
+  if (!isPdf && !isImg) throw new Error("harus berupa gambar atau PDF");
+  let lines, src, img = null, upload;
+  if (isImg){
+    img = await prepImage(file); lines = await ocrLines(img.canvas); src = "OCR gambar";
+    upload = {name:file.name.replace(/\.[^.]+$/,"") + ".jpg", mime:"image/jpeg", base64:img.b64};
+  }else{
+    lines = await pdfLines(file); src = "teks PDF";
+    if (lines.join("").length < 40){ loading(true, "PDF hasil scan, membaca dengan OCR…"); lines = await pdfOcr(file); src = "OCR (PDF hasil scan)"; }
+    upload = {name:file.name, mime:"application/pdf", base64:await fileToB64(file)};
+  }
+  return {file, upload, img, lines, f:parseTransfer(lines), src, link:{on:false, wide:false, key:""}};
 }
+async function onTfFiles(list){
+  const room = MAXT - TFL.length;
+  if (room <= 0) return toast("Maksimal " + MAXT + " file bukti transfer", true);
+  if (list.length > room){ toast("Maksimal " + MAXT + " file, hanya " + room + " file pertama yang diproses", true); list = list.slice(0, room); }
+  if (TF && $("#tNama")) syncTf();
+  const first = TFL.length;
+  for (let k = 0; k < list.length; k++){
+    loading(true, "Membaca bukti transfer " + (k+1) + "/" + list.length + ": " + list[k].name);
+    try{ TFL.push(await readTfFile(list[k])); }catch(e){ toast("Gagal membaca " + list[k].name + ": " + e.message, true); }
+  }
+  loading(false);
+  if (TFL.length > first){ TF = TFL[first]; renderTfPv(); toast((TFL.length - first) + " bukti transfer terbaca"); }
+}
+function syncTf(){ if (TF && $("#tNama")) Object.assign(TF.f, readT()); }
+function pickTf(i){ syncTf(); TF = TFL[i]; renderTfPv(); }
+function dropTf(){ const i = TFL.indexOf(TF); if (i >= 0) TFL.splice(i, 1); TF = TFL[Math.min(i, TFL.length - 1)] || null; renderTfPv(); }
 const readT = () => ({namaPenerima:$("#tNama").value.trim(), bankPenerima:$("#tBank").value.trim(), noRek:$("#tRek").value.replace(/\D/g,""), nominal:num($("#tNom").value),
   namaPengirim:$("#tPeng").value.trim(), tglKirim:$("#tTgl").value, keterangan:$("#tKet").value.trim()});
 function renderTfPv(){
   const box = $("#pvT");
   if (!TF){ box.innerHTML = ""; return; }
   const f = TF.f;
+  const tfTabs = TFL.length > 1 ? `<div class="tabrow">${TFL.map((e,i) => `<button type="button" class="tbtn${e === TF ? " on" : ""}" data-tfa="${i}">${esc(e.file.name)}</button>`).join("")}</div>` : "";
   box.innerHTML = `<div class="card">
-    <h2>Preview Bukti Transfer <span class="pill">${esc(TF.file.name)}</span></h2>
+    <h2>Preview Bukti Transfer <span class="pill">${esc(TF.file.name)}</span></h2>${tfTabs}
     <div class="note info">Data dibaca otomatis dari ${esc(TF.src)}. Periksa kembali dan perbaiki bila ada yang kurang tepat sebelum disimpan.</div>
     <div class="pvrow">
       <div class="fgrid">
@@ -1941,7 +2038,7 @@ function renderTfPv(){
     <div class="fg mt12"><label class="chip"><input type="checkbox" id="tLink"${TF.link.on ? " checked" : ""}> Sudah SPPD</label></div>
     <div id="tCand"></div>
     <details class="dbg"><summary>Lihat teks hasil baca (${TF.lines.length} baris)</summary><pre>${esc(TF.lines.join("\n"))}</pre></details>
-    <div class="sticky-save"><button class="btn sec" id="tCancel" type="button">Batal</button><button class="btn ok" id="tSave" type="button">💾 Simpan Data</button></div>
+    <div class="sticky-save"><button class="btn sec" id="tCancel" type="button">Batal</button><button class="btn ok" id="tSave" type="button">💾 Simpan Data</button>${TFL.length > 1 ? `<button class="btn" id="tSaveAll" type="button">💾 Simpan Semua (${TFL.length})</button>` : ""}</div>
   </div>`;
   box.oninput = e => { if (e.target.closest("#tNom,#tTgl")) renderTCand(); };
   box.onfocusout = e => { if (e.target.classList && e.target.classList.contains("mny")) e.target.value = nf(num(e.target.value)); };
@@ -1953,8 +2050,10 @@ function renderTfPv(){
     else if (t.id === "tTgl") renderTCand();
   };
   box.onclick = async e => {
-    if (e.target.closest("#tCancel")){ if (await askConfirm("Batalkan preview bukti transfer ini?", "Ya, batalkan")){ TF = null; renderTfPv(); } }
+    const ta = e.target.closest("[data-tfa]"); if (ta){ pickTf(+ta.dataset.tfa); return; }
+    if (e.target.closest("#tCancel")){ if (await askConfirm("Batalkan preview bukti transfer ini?", "Ya, batalkan")) dropTf(); }
     else if (e.target.closest("#tSave")) saveTransfer(false);
+    else if (e.target.closest("#tSaveAll")) saveTransfer(false, true);
   };
   renderTCand();
 }
@@ -1977,17 +2076,22 @@ function renderTCand(){
     <div class="hint" style="display:block">Pilih team yang diwakili penerima transfer (berdasarkan bulan tanggal berangkat SPPD). Transfer ke 1 perwakilan untuk seluruh anggota team.</div>
     ${rows || `<div class="note">Belum ada SPPD pada bulan ini di database. Bagian ini bisa dilewati, hubungkan nanti saat upload SPPD.</div>`}</div>`;
 }
-async function saveTransfer(overwrite){
-  const t = readT();
-  if (!t.namaPenerima) return toast("Nama penerima wajib diisi", true);
-  if (t.nominal <= 0) return toast("Nominal wajib diisi", true);
-  if (!isISO(t.tglKirim)) return toast("Tanggal kirim wajib diisi", true);
-  if (TF.link.on && !TF.link.key && !(await askConfirm("Belum ada team yang dipilih. Simpan tanpa menghubungkan ke SPPD?", "Simpan saja"))) return;
-  loading(true, "Menyimpan data & mengunggah file…");
+async function saveTf1(e, overwrite){
+  const t = e.f, nm = e.file.name + ": ";
+  if (!t.namaPenerima){ toast(nm + "nama penerima wajib diisi", true); return false; }
+  if (!(t.nominal > 0)){ toast(nm + "nominal wajib diisi", true); return false; }
+  if (!isISO(t.tglKirim)){ toast(nm + "tanggal kirim wajib diisi", true); return false; }
+  if (e.link.on && !e.link.key && !(await askConfirm(nm + "belum ada team yang dipilih. Simpan tanpa menghubungkan ke SPPD?", "Simpan saja"))) return false;
+  loading(true, "Menyimpan " + e.file.name + "…");
+  const j = await post({action:"saveTransfer", transfer:t, file:e.upload, teamKey:e.link.on ? e.link.key : "", overwrite:!!overwrite});
+  if (j.duplicate){ loading(false); if (await askConfirm(nm + j.error + " Timpa data lama?", "Timpa")) return saveTf1(e, true); return false; }
+  return true;
+}
+async function saveTransfer(overwrite, all){
+  syncTf(); const list = all ? TFL.slice() : [TF]; let n = 0;
   try{
-    const j = await post({action:"saveTransfer", transfer:t, file:TF.upload, teamKey:TF.link.on ? TF.link.key : "", overwrite:!!overwrite});
-    if (j.duplicate){ loading(false); if (await askConfirm(j.error + " Timpa data lama?", "Timpa")) return saveTransfer(true); return; }
-    await loadDB(); TF = null; renderTfPv(); toast("Bukti transfer tersimpan ✔");
+    for (const e of list){ if (all){ TF = e; } if (await saveTf1(e, overwrite)){ n++; const i = TFL.indexOf(e); if (i >= 0) TFL.splice(i, 1); } else if (!all) break; }
+    await loadDB(); TF = TFL[0] || null; renderTfPv(); if (n) toast(n + " bukti transfer tersimpan ✔");
   }catch(e){ toast("Gagal menyimpan: " + e.message, true); }
   loading(false);
 }

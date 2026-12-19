@@ -1946,7 +1946,7 @@ function groupsOf(items){
   });
   return [...m.values()].map(g => {
     const names = new Set(g.items.map(s => norm(s.nama)));
-    g.others = DB.sppd.filter(r => (r.teamKey || teamKeyOf(r.tujuan, r.tglBerangkat, r.tglKembali)) === g.key && !names.has(norm(r.nama)));
+    g.others = DB.sppd.filter(r => (r.teamKey || teamKeyOf(r.tujuan, r.tglBerangkat, r.tglKembali)) === g.key && !names.has(norm(r.nama)) && !g.items.some(x => nameMatch(x.nama, r.nama)));
     g.total = g.items.reduce((a,s) => a + s.lumpsum + s.reimburse, 0) + g.others.reduce((a,r) => a + r.total, 0);
     return g;
   });
@@ -1978,12 +1978,14 @@ function renderCand(gs){
         const d = monthDiff(f.tglKirim.slice(0,7), ym); return SP.link.wide ? Math.abs(d) <= 1 : d === 0;
       }).sort((a,b) => a.namaPenerima.localeCompare(b.namaPenerima) || a.tglKirim.localeCompare(b.tglKirim));
       const names = new Set(g.items.map(s => norm(s.nama)));
+      const AU = SP.link.auto || (SP.link.auto = new Set());
+      list.forEach(f => { const ak = g.key + "|" + f.id; if (!f.teamKey && !AU.has(ak) && g.items.some(x => nameMatch(x.nama, f.namaPenerima))){ AU.add(ak); sel.add(f.id); } });   // otomatis pilih transfer atas nama petugas (nama mirip tetap dianggap sama)
       let linked = 0, picked = 0;
       const rows = list.map(f => {
         const already = f.teamKey === g.key, on = already || sel.has(f.id);
         if (already) linked += f.nominal; else if (on) picked += f.nominal;
         return `<label class="cd${already ? " off" : ""}"><input type="checkbox" data-tf="${esc(f.id)}" data-g="${esc(g.key)}"${on ? " checked" : ""}${already ? " disabled" : ""}>
-          <div><b>${esc(f.namaPenerima)}</b> · ${rp(f.nominal)} ${names.has(norm(f.namaPenerima)) ? '<span class="pill g">= petugas SPPD</span>' : ""}${already ? ' <span class="pill">sudah terhubung ke team ini</span>' : ""}
+          <div><b>${esc(f.namaPenerima)}</b> · ${rp(f.nominal)} ${names.has(norm(f.namaPenerima)) ? '<span class="pill g">= petugas SPPD</span>' : g.items.some(x => nameMatch(x.nama, f.namaPenerima)) ? '<span class="pill g">≈ petugas SPPD (nama mirip)</span>' : ""}${already ? ' <span class="pill">sudah terhubung ke team ini</span>' : ""}
           <div class="sub">${esc(f.bankPenerima)} ${esc(f.noRek)} · dikirim ${fmtTgl(f.tglKirim)}${f.keterangan ? " · " + esc(f.keterangan) : ""}</div></div></label>`;
       }).join("");
       const sum = linked + picked, diff = sum - g.total;
@@ -2111,10 +2113,11 @@ function renderTCand(){
   if (!isISO(t.tglKirim)){ el.innerHTML = `<div class="note mt12">Isi tanggal kirim terlebih dahulu.</div>`; return; }
   const ym = t.tglKirim.slice(0,7);
   const teams = buildTeams().filter(x => { const d = monthDiff(x.tglB.slice(0,7), ym); return TF.link.wide ? Math.abs(d) <= 1 : d === 0; });
+  if (!TF.link.key){ const sc = teams.map(x => ({x, s:teamNameScore(x, t.namaPenerima)})).filter(z => z.s > 0); if (sc.length){ const mx = Math.max(...sc.map(z => z.s)), top = sc.filter(z => z.s === mx); if (top.length === 1) TF.link.key = top[0].x.key; } }   // nama penerima = anggota team (toleran salah huruf / nama depan-belakang saja)
   const rows = teams.map(x => {
     const on = TF.link.key === x.key, after = x.tfSum + (on ? t.nominal : 0), diff = after - x.total;
     return `<label class="cd"><input type="radio" name="tTeam" value="${esc(x.key)}"${on ? " checked" : ""}>
-      <div><b>${esc(x.members.map(m => m.nama).join(", "))}</b> <span class="pill">${x.members.length} orang</span>
+      <div><b>${esc(x.members.map(m => m.nama).join(", "))}</b> <span class="pill">${x.members.length} orang</span>${teamNameScore(x, t.namaPenerima) > 0 ? ' <span class="pill g">nama penerima cocok</span>' : ""}
       <div class="sub">${esc(x.tujuan)} · ${fmtTgl(x.tglB)} s/d ${fmtTgl(x.tglK)} · Total biaya ${rp(x.total)} · Transfer saat ini ${rp(x.tfSum)}</div>
       ${on ? `<div class="sub" style="color:var(--pri-d);font-weight:600">Setelah transfer ini: ${diff < 0 ? "kekurangan " + rp(-diff) : diff > 0 ? "kelebihan " + rp(diff) : "sesuai"}</div>` : ""}</div></label>`;
   }).join("");
@@ -2185,7 +2188,7 @@ function renderMon(){
       <td class="num" data-label="Bukti Transfer">${t.tfs.length ? rp(t.tfSum) + `<div class="sub">${t.tfs.length} transaksi</div>` : "-"}</td>
       <td class="num${kurang ? " rb" : ""}" data-label="Kekurangan">${kurang ? rp(kurang) : "-"}</td>
       <td class="num${lebih ? " ov" : ""}" data-label="Kelebihan">${lebih ? rp(lebih) : "-"}</td>
-      <td class="c" data-label="Detail"><button class="eyeb" data-act="detail" data-k="${esc(t.key)}" title="Lihat detail" aria-label="Lihat detail">👁</button></td></tr>`;
+      <td class="c" data-label="Detail"><button class="eyeb" data-act="detail" data-k="${esc(t.key)}" title="Lihat detail" aria-label="Lihat detail">👁</button> <button class="eyeb" data-act="delTeam" data-k="${esc(t.key)}" title="Hapus data team ini" aria-label="Hapus data team ini" style="color:var(--bad)">🗑</button></td></tr>`;
   }).join("");
   $("#agMonBody").innerHTML = kpis + `<div class="card"><h2>Monitoring Anggaran Keypoint ${MF.m === "all" ? "Tahun " + MF.y : esc(MONTHS[+MF.m-1]) + " " + MF.y}</h2>
     ${list.length ? `<div class="tw"><table class="ct"><thead><tr><th>Tanggal Berangkat</th><th>Nama Petugas</th><th>Lama Pekerjaan</th><th>Total Biaya</th><th>Bukti Transfer</th><th>Kekurangan</th><th>Kelebihan</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="mut">Tidak ada SPPD pada periode ini.</div>`}</div>` + (unl.length ? unlinkedCard(unl) : "");
@@ -2226,21 +2229,57 @@ function renderDetail(){
       <td data-label="Aksi"><div class="acts">${f.fileUrl ? `<a class="ibtn" target="_blank" rel="noopener" href="${esc(f.fileUrl)}">Bukti</a>` : ""}<button class="ibtn" data-act="unl" data-id="${esc(f.id)}">Lepas</button><button class="ibtn d" data-act="delT" data-id="${esc(f.id)}">Hapus</button></div></td></tr>`).join("")}</tbody></table></div>` : `<div class="mut">Belum ada bukti transfer yang terhubung.</div>`}
     <div class="sumline">Total biaya: <b>${rp(t.total)}</b> · Bukti transfer: <b>${rp(t.tfSum)}</b> · ${d < 0 ? `Kekurangan <b style="color:var(--bad)">${rp(-d)}</b>` : d > 0 ? `Kelebihan <b style="color:#8a5a00">${rp(d)}</b>` : `<b style="color:var(--ok)">Sesuai</b>`}</div>`;
 }
-const tokSet = s => new Set(norm(s).split(" ").filter(Boolean));
-function nameMatch(a, b){
-  const x = norm(a), y = norm(b); if (!x || !y) return false; if (x === y) return true;
-  const A = [...tokSet(a)], B = [...tokSet(b)], [s, l] = A.length <= B.length ? [A, B] : [B, A];
-  const lev = (p, q) => { const d = Array.from({length:p.length + 1}, (_, i) => [i]); for (let j = 1; j <= q.length; j++) d[0][j] = j;
-    for (let i = 1; i <= p.length; i++) for (let j = 1; j <= q.length; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (p[i-1] === q[j-1] ? 0 : 1)); return d[p.length][q.length]; };
-  const tk = (p, q) => p === q || (p.length >= 5 && q.length >= 5 && lev(p, q) <= 1);   // toleransi 1 huruf salah (hasil OCR)
-  return s.length >= 2 && s.every(t => l.some(u => tk(t, u)));
+/* ---- pencocokan nama toleran: SPPD vs bukti transfer ----
+   Dianggap sama bila: selisih 1-2 huruf per kata (salah ketik / OCR), spasi beda ("abdul rahman" = "abdulrahman"),
+   gelar diabaikan, singkatan/inisial, atau salah satu nama hanya memuat nama depan + nama belakang saja. */
+const NAME_TITLES = new Set(["st","mt","se","sh","ir","dr","drs","hj","amd","skom","sp","spd","ssi","mm","mkom","ssos","sip","bapak","bpk","ibu","sdr","sdri","tn","ny"]);
+const nameToks = s => norm(s).split(" ").filter(t => t && !NAME_TITLES.has(t));
+function lev(p, q){
+  const d = Array.from({length:p.length + 1}, (_, i) => [i]); for (let j = 1; j <= q.length; j++) d[0][j] = j;
+  for (let i = 1; i <= p.length; i++) for (let j = 1; j <= q.length; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (p[i-1] === q[j-1] ? 0 : 1));
+  return d[p.length][q.length];
 }
+// biaya kecocokan 2 kata: 0 = sama persis, 1-2 = selisih huruf, 3 = singkatan/inisial, -1 = tidak cocok
+function tokCost(p, q){
+  if (p === q) return 0;
+  const m = Math.min(p.length, q.length), mx = Math.max(p.length, q.length);
+  if (m >= 4){ const tol = m >= 6 ? 2 : 1, e = lev(p, q); if (e <= tol && e < m - 1) return e; }   // kata 3 huruf harus persis (hindari Ari = Ali)
+  if (m === 1 && mx >= 2 && (p[0] === q[0])) return 3;                       // inisial: "M" = "Muhammad"
+  if (m >= 3 && mx > m && (p.startsWith(q) || q.startsWith(p))) return 3;     // singkatan: "Muh" = "Muhammad"
+  return -1;
+}
+// skor kemiripan nama (0 = tidak cocok; makin besar makin yakin)
+function nameScore(a, b){
+  const A = nameToks(a), B = nameToks(b); if (!A.length || !B.length) return 0;
+  const ja = A.join(""), jb = B.join(""); if (ja === jb) return 100;
+  const [S, L] = A.length <= B.length ? [A, B] : [B, A];
+  if (S.length >= 2 || L.length === 1){
+    // setiap kata dari nama yang lebih pendek harus ada pasangannya (unik) di nama yang lebih panjang
+    const used = new Set(); let cost = 0, ok = true;
+    for (const t of S){
+      let best = -1, bc = 99;
+      L.forEach((u, i) => { if (used.has(i)) return; const c = tokCost(t, u); if (c >= 0 && c < bc){ bc = c; best = i; } });
+      if (best < 0){ ok = false; break; } used.add(best); cost += bc;
+    }
+    if (ok) return Math.max(1, 90 - cost * 6 - (L.length - S.length) * 2);
+  }
+  // spasi berbeda + salah huruf: "abdul rahman" vs "abdulrahman" / "abdul rahmn"
+  if (ja.length >= 8 && jb.length >= 8 && lev(ja, jb) <= 2) return 60 - lev(ja, jb) * 6;
+  return 0;
+}
+const nameMatch = (a, b) => nameScore(a, b) > 0;
+const teamNameScore = (t, nm) => t.members.reduce((mx, m) => Math.max(mx, nameScore(m.nama, nm)), 0);
 function planSync(){
   const teams = buildTeams(), keys = new Set(teams.map(t => t.key)), plan = [], amb = [], none = [];
+  const dayDist = (t, f) => Math.abs(new Date(f.tglKirim) - new Date(t.tglB));
   DB.transfer.filter(f => (!f.teamKey || !keys.has(f.teamKey)) && isISO(f.tglKirim)).forEach(f => {
-    const ym = f.tglKirim.slice(0,7), cand = teams.filter(t => t.members.some(m => nameMatch(m.nama, f.namaPenerima)));
-    let c = cand.filter(t => monthDiff(t.tglB.slice(0,7), ym) === 0); if (!c.length) c = cand.filter(t => Math.abs(monthDiff(t.tglB.slice(0,7), ym)) <= 1);
-    if (c.length === 1) plan.push({f, t:c[0]}); else if (c.length > 1) amb.push(f); else none.push(f);
+    const ym = f.tglKirim.slice(0,7), cand = teams.map(t => ({t, sc:teamNameScore(t, f.namaPenerima)})).filter(x => x.sc > 0);
+    let c = cand.filter(x => monthDiff(x.t.tglB.slice(0,7), ym) === 0); if (!c.length) c = cand.filter(x => Math.abs(monthDiff(x.t.tglB.slice(0,7), ym)) <= 1);
+    // beberapa team memuat nama yang mirip: ambil yang namanya paling mirip, lalu bulan terdekat, lalu tanggal berangkat terdekat
+    if (c.length > 1){ const mx = Math.max(...c.map(x => x.sc)); c = c.filter(x => x.sc === mx); }
+    if (c.length > 1){ const mn = Math.min(...c.map(x => Math.abs(monthDiff(x.t.tglB.slice(0,7), ym)))); c = c.filter(x => Math.abs(monthDiff(x.t.tglB.slice(0,7), ym)) === mn); }
+    if (c.length > 1){ const mn = Math.min(...c.map(x => dayDist(x.t, f))); c = c.filter(x => dayDist(x.t, f) === mn); }
+    if (c.length === 1) plan.push({f, t:c[0].t}); else if (c.length > 1) amb.push(f); else none.push(f);
   });
   return {plan, amb, none};
 }
@@ -2259,8 +2298,26 @@ async function syncAll(){
 }
 $("#agSync").onclick = syncAll;
 async function runAct(act, id){
-  const msg = {delS:"Hapus SPPD ini beserta file PDF-nya?", delT:"Hapus bukti transfer ini beserta filenya?", unl:"Lepaskan bukti transfer ini dari team?"}[act];
-  if (!(await askConfirm(msg, act === "unl" ? "Lepaskan" : "Hapus"))) return;
+  const ask2 = async (m1, m2) => (await askConfirm(m1, "Lanjutkan")) && (await askConfirm(m2, "Ya, hapus permanen"));   // 2 kali konfirmasi sebelum hapus
+  if (act === "delTeam"){
+    const t = buildTeams().find(x => x.key === id); if (!t) return toast("Data team tidak ditemukan", true);
+    const names = t.members.map(m => m.nama).join(", "), lbl = t.tujuan + " (" + fmtTgl(t.tglB) + " s/d " + fmtTgl(t.tglK) + ")";
+    if (!(await ask2("Hapus data SPPD team " + lbl + " (" + t.members.length + " petugas: " + names + ")? Bukti transfer yang terhubung tidak dihapus, hanya dilepas dari team ini.",
+      "KONFIRMASI TERAKHIR: " + t.members.length + " SPPD dengan total biaya " + rp(t.total) + " beserta file PDF-nya akan dihapus permanen dan tidak bisa dikembalikan. Yakin hapus?"))) return;
+    loading(true, "Menghapus data team…");
+    try{
+      for (let i = 0; i < t.members.length; i++){ loading(true, "Menghapus SPPD " + (i + 1) + "/" + t.members.length + "…"); await post({action:"deleteSppd", id:t.members[i].id}); }
+      if (MD_KEY === id) closeModal();
+      await loadDB(); renderMon(); toast("Data team berhasil dihapus ✔");
+    }catch(e){ try{ await loadDB(); renderMon(); }catch(x){} toast("Gagal menghapus: " + e.message, true); }
+    loading(false); return;
+  }
+  if (act === "delS" || act === "delT"){
+    const isS = act === "delS", r = isS ? DB.sppd.find(x => x.id === id) : DB.transfer.find(x => x.id === id);
+    const who = r ? (isS ? r.nama + " · " + rp(r.total) : r.namaPenerima + " · " + rp(r.nominal)) : "";
+    if (!(await ask2(isS ? "Hapus SPPD ini beserta file PDF-nya?" + (who ? " (" + who + ")" : "") : "Hapus bukti transfer ini beserta filenya?" + (who ? " (" + who + ")" : ""),
+      "KONFIRMASI TERAKHIR: data " + (isS ? "SPPD" : "bukti transfer") + (who ? " " + who : "") + " akan dihapus permanen dan tidak bisa dikembalikan. Yakin hapus?"))) return;
+  }else if (!(await askConfirm("Lepaskan bukti transfer ini dari team?", "Lepaskan"))) return;
   loading(true, "Memproses…");
   try{
     await post({action:{delS:"deleteSppd", delT:"deleteTransfer", unl:"unlinkTransfer"}[act], id});
@@ -2270,7 +2327,7 @@ async function runAct(act, id){
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
-  if (b.dataset.act === "detail") openDetail(b.dataset.k); else runAct(b.dataset.act, b.dataset.id);
+  if (b.dataset.act === "detail") openDetail(b.dataset.k); else runAct(b.dataset.act, b.dataset.act === "delTeam" ? b.dataset.k : b.dataset.id);
 });
 window.addEventListener("resize", () => requestAnimationFrame(fixSticky));
 

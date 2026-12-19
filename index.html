@@ -529,6 +529,10 @@ header h1 small{font-size:11px;letter-spacing:0;margin-top:5px;opacity:.95;font-
 /* ===== beranda: 3 menu utama ===== */
 .home{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .hm.b3{border-left-color:var(--ok)}
+.hm.b4{border-left-color:var(--warn)}
+.rb{display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:center;margin:7px 0;font-size:12.5px}
+.rb .tr{height:9px;border-radius:5px;margin:3px 0}.rb small{color:var(--mut)}
+.lg{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin-bottom:6px}.lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
 </style>
 </head>
 <body>
@@ -558,6 +562,12 @@ header h1 small{font-size:11px;letter-spacing:0;margin-top:5px;opacity:.95;font-
   <button data-p="dl"><span class="ic">⬇️</span><span class="tx" data-s="Download">Download</span></button>
   <button data-p="mon"><span class="ic">📊</span><span class="tx" data-s="Monitoring">Monitoring</span></button>
 </nav>
+<nav id="navRk" class="hide">
+  <button data-home="1"><span class="ic">🏠</span><span class="tx" data-s="Beranda">Beranda</span></button>
+  <button data-p="rekap" class="on"><span class="ic">📈</span><span class="tx" data-s="Rekap">Rekapitulasi</span></button>
+  <button data-p="gab"><span class="ic">🧩</span><span class="tx" data-s="Gabungan">Gabungan</span></button>
+  <button data-p="dana"><span class="ic">💸</span><span class="tx" data-s="Dana">Dana vs Bukti</span></button>
+</nav>
 <main>
 
 <!-- ========== BERANDA ========== -->
@@ -574,6 +584,10 @@ header h1 small{font-size:11px;letter-spacing:0;margin-top:5px;opacity:.95;font-
     <button class="hm b2" id="goAng" type="button">
       <div class="hi">💰</div><b>ANGGARAN</b>
       <span>Anggaran Keypoint: upload SPPD, bukti transfer dan monitoring kekurangan / kelebihan dana.</span>
+    </button>
+    <button class="hm b4" id="goRk" type="button">
+      <div class="hi">📊</div><b>REKAP ANGGARAN</b>
+      <span>Rekapitulasi pemakaian anggaran: gabungan menu Anggaran dan Konversi Tagihan (BBM dan SPPD), dana transfer dibandingkan bukti transaksi.</span>
     </button>
     <button class="hm b3" id="goKv" type="button">
       <div class="hi">🧾</div><b>KONVERSI TAGIHAN</b>
@@ -727,6 +741,15 @@ header h1 small{font-size:11px;letter-spacing:0;margin-top:5px;opacity:.95;font-
 </div>
 </div>
 </section>
+<section id="p-rk" class="hide">
+  <div class="card">
+    <div class="row"><div style="flex:1;min-width:130px"><label class="l">Tahun</label><select id="rkY"></select></div>
+      <div style="flex:1;min-width:130px"><label class="l">Bulan</label><select id="rkM"></select></div>
+      <button class="btn sec" id="rkRefresh" type="button">↻ Muat Ulang</button><button class="btn ok" id="rkXls" type="button">⬇ Export Excel</button></div>
+    <div class="hint" id="rkStat" style="display:block"></div>
+  </div>
+  <div id="rkBody"></div>
+</section>
 </main>
 
 <div id="modal" class="modal hide"><div class="mbox"><div class="mhd"><b id="mTitle"></b><button id="mClose" aria-label="Tutup">✕</button></div><div id="mBody"></div></div></div>
@@ -738,12 +761,13 @@ header h1 small{font-size:11px;letter-spacing:0;margin-top:5px;opacity:.95;font-
 <script>
 /* ===================== SHELL SASKARA (router beranda + 2 aplikasi) ===================== */
 const shell = {
-  CUR:"home", st:{alker:"wait", ang:"wait", kv:"wait"}, reload:{}, init:{}, enter:{}, dirty:{}, leave:{}, inited:{},
+  CUR:"home", st:{alker:"wait", ang:"wait", kv:"wait", rk:"wait"}, reload:{}, init:{}, enter:{}, dirty:{}, leave:{}, inited:{},
   SUB:{home:"Sistem Aset, Sarana, Keuangan Anggaran, Realisasi dan APD",
     "alker:input":"ALKER dan APD · Input", "alker:monitoring":"ALKER dan APD · Monitoring", "alker:kurang":"ALKER dan APD · Kekurangan Alat & Sarana",
     "ang:sppd":"Anggaran Keypoint · SPPD", "ang:tf":"Anggaran Keypoint · Bukti Transfer", "ang:mon":"Anggaran Keypoint · Monitoring",
+    "rk:rk":"Rekap Anggaran · Rekapitulasi", "rk:rekap":"Rekap Anggaran · Rekapitulasi", "rk:gab":"Rekap Anggaran · Gabungan Anggaran dan Konversi", "rk:dana":"Rekap Anggaran · Dana Transfer vs Bukti Transaksi",
     "kv:kv":"Konversi Tagihan · Konversi", "kv:conv":"Konversi Tagihan · Konversi", "kv:dl":"Konversi Tagihan · Download", "kv:mon":"Konversi Tagihan · Monitoring"},
-  HASH:{"alker:input":"alker", "alker:monitoring":"alker-monitoring", "alker:kurang":"alker-kurang", "ang:sppd":"anggaran", "ang:tf":"anggaran-transfer", "ang:mon":"anggaran-monitoring", "kv:kv":"konversi", "kv:conv":"konversi", "kv:dl":"konversi-download", "kv:mon":"konversi-monitoring"},
+  HASH:{"alker:input":"alker", "alker:monitoring":"alker-monitoring", "alker:kurang":"alker-kurang", "ang:sppd":"anggaran", "ang:tf":"anggaran-transfer", "ang:mon":"anggaran-monitoring", "rk:rk":"rekap-anggaran", "rk:rekap":"rekap-anggaran", "rk:gab":"rekap-anggaran-gabungan", "rk:dana":"rekap-anggaran-dana", "kv:kv":"konversi", "kv:conv":"konversi", "kv:dl":"konversi-download", "kv:mon":"konversi-monitoring"},
   q(s){ return document.querySelector(s); },
   status(mod, ok){ this.st[mod] = ok ? "ok" : "err"; this.paint(); },
   paint(){
@@ -759,6 +783,7 @@ const shell = {
     this.q("#navAlker").classList.toggle("hide", mod !== "alker");
     this.q("#navAg").classList.toggle("hide", mod !== "ang");
     this.q("#navKv").classList.toggle("hide", mod !== "kv");
+    this.q("#navRk").classList.toggle("hide", mod !== "rk");
     this.q("#btnReload").style.display = mod === "home" ? "none" : "";
     const key = mod + ":" + pg;
     this.q("#hSub").textContent = this.SUB[key] || this.SUB.home;
@@ -773,9 +798,9 @@ const shell = {
     });
   },
   async open(mod, p){
-    if (!this.inited[mod]){ this.inited[mod] = true; this.show(mod, {alker:"input", ang:"sppd", kv:"kv"}[mod]); await this.init[mod](); }
+    if (!this.inited[mod]){ this.inited[mod] = true; this.show(mod, {alker:"input", ang:"sppd", kv:"kv", rk:"rk"}[mod]); await this.init[mod](); }
     else this.enter[mod]();
-    if (p){ const b = this.q(({alker:"#navAlker", ang:"#navAg", kv:"#navKv"})[mod] + ' [data-p="' + p + '"]'); if (b) b.click(); }
+    if (p){ const b = this.q(({alker:"#navAlker", ang:"#navAg", kv:"#navKv", rk:"#navRk"})[mod] + ' [data-p="' + p + '"]'); if (b) b.click(); }
   },
   async home(){
     const m = this.CUR;
@@ -850,8 +875,8 @@ async function loadDB(){
     if (!j.ok) throw new Error(j.error || "Gagal membaca data");
     DB = j.rows;
     buildIndex(); setStatus(true);
-  }catch(e){ setStatus(false); toast("Gagal memuat data: " + e.message, true); }
-  loading(false);
+  }catch(e){ window.__AG_OK = false; setStatus(false); toast("Gagal memuat data: " + e.message, true); }
+  if (!quiet) loading(false);
 }
 async function saveDB(payload){
   const r = await fetch(API_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({action:"save", ...payload})});
@@ -1601,7 +1626,8 @@ async function prepImage(file){
   const c = document.createElement("canvas"); c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
   const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
   URL.revokeObjectURL(url);
-  const dataUrl = c.toDataURL("image/jpeg", .88);
+  let up = c; if (Math.max(c.width, c.height) > 1600){ const k = 1600 / Math.max(c.width, c.height); up = document.createElement("canvas"); up.width = Math.round(c.width * k); up.height = Math.round(c.height * k); up.getContext("2d").drawImage(c, 0, 0, up.width, up.height); }
+  const dataUrl = up.toDataURL("image/jpeg", .8);
   let oc = c;   // gambar kecil (mis. screenshot HP) diperbesar agar OCR lebih akurat
   if (Math.max(c.width, c.height) < 1600){ oc = document.createElement("canvas"); oc.width = c.width*2; oc.height = c.height*2; const g2 = oc.getContext("2d"); g2.imageSmoothingQuality = "high"; g2.drawImage(c,0,0,oc.width,oc.height); }
   return {canvas:oc, dataUrl, b64:dataUrl.split(",")[1]};
@@ -1732,13 +1758,13 @@ function parseTransfer(lines){
 
 /* ===================== DATABASE ===================== */
 let DB = {sppd:[], transfer:[]};
-async function loadDB(){
-  loading(true);
+async function loadDB(quiet){
+  if (!quiet) loading(true);
   try{
     if (/PASTE_URL/.test(API_URL)) throw new Error("API_URL belum diisi (lihat bagian KONFIGURASI di index.html)");
     const j = await (await fetch(API_URL + "?action=read")).json();
     if (!j.ok) throw new Error(j.error || "Gagal membaca data");
-    DB = {sppd:j.sppd || [], transfer:j.transfer || []}; setStatus(true);
+    DB = {sppd:j.sppd || [], transfer:j.transfer || []}; setStatus(true); window.__AG_OK = true;
   }catch(e){ setStatus(false); toast("Gagal memuat data: " + e.message, true); }
   loading(false);
 }
@@ -1777,6 +1803,7 @@ $("#navAg").addEventListener("click", e => { const b = e.target.closest("button"
 $("#agClose").onclick = () => closeModal();
 $("#agModal").addEventListener("click", e => { if (e.target.id === "agModal") closeModal(); });
 function closeModal(){ $("#agModal").classList.add("hide"); MD_KEY = null; }
+window.__AG_APP = { loadDB, get DB(){ return DB; } };
 shell.reload.ang = async () => { await loadDB(); renderPage(); toast("Data dimuat ulang"); };
 shell.init.ang = async () => { await loadDB(); renderPage(); };
 shell.enter.ang = p => go(p || page);
@@ -1785,6 +1812,17 @@ shell.leave.ang = () => { SP = null; TF = null; TFL = []; };
 
 /* ===================== MENU SPPD ===================== */
 const MAXS = 10, MAXT = 20;
+// data identik 100% dengan yang sudah ada di database tidak diikutkan
+const same = (a, b) => norm(a) === norm(b);
+function isDupSppd(o){
+  const B = o.tglB || o.tglBerangkat, K = o.tglK || o.tglKembali, tot = (+o.lumpsum || 0) + (+o.reimburse || 0);
+  return DB.sppd.some(r => same(r.noSppd, o.noSppd) && same(r.nama, o.nama) && same(r.tujuan, o.tujuan) && r.tglBerangkat === B && r.tglKembali === K
+    && (+r.total || 0) === tot && (r.lumpsum === undefined || (+r.lumpsum || 0) === (+o.lumpsum || 0)) && (r.reimburse === undefined || (+r.reimburse || 0) === (+o.reimburse || 0)));
+}
+function isDupTf(f){
+  return DB.transfer.some(r => same(r.namaPenerima, f.namaPenerima) && same(r.bankPenerima, f.bankPenerima) && String(r.noRek || "").replace(/\D/g, "") === String(f.noRek || "").replace(/\D/g, "")
+    && (+r.nominal || 0) === (+f.nominal || 0) && same(r.namaPengirim, f.namaPengirim) && r.tglKirim === f.tglKirim && same(r.keterangan, f.keterangan));
+}
 let SP = null;
 bindDrop($("#dzS"), $("#fS"), onSppdFiles);
 async function onSppdFiles(list){
@@ -1794,7 +1832,7 @@ async function onSppdFiles(list){
   if (room <= 0) return toast("Maksimal " + MAXS + " file PDF SPPD", true);
   if (files.length > room){ toast("Maksimal " + MAXS + " file, hanya " + room + " file pertama yang diproses", true); files = files.slice(0, room); }
   if (SP) syncItems(); else SP = {files:[], items:[], active:0, tok:0, link:{on:false, wide:false, sel:{}}};
-  const first = SP.items.length; let added = 0;
+  const first = SP.items.length; let added = 0, dup = 0;
   for (let k = 0; k < files.length; k++){
     const file = files[k];
     loading(true, "Membaca PDF " + (k+1) + "/" + files.length + ": " + file.name);
@@ -1812,14 +1850,17 @@ async function onSppdFiles(list){
           try{ loading(true, "Nominal belum terbaca, OCR halaman " + (x.i+1) + "…"); const g = parseSppd(await ocrPage(file, x.i+1));
             if (g.lumpsum || g.reimburse || g.totalPdf) f = Object.assign(g, {noSppd:f.noSppd || g.noSppd, nama:f.nama || g.nama, tujuan:f.tujuan || g.tujuan, tglB:f.tglB || g.tglB, tglK:f.tglK || g.tglK}); }catch(e){}
         }
+        if (isDupSppd(f)){ dup++; continue; }
         SP.items.push({fi, page:x.i+1, f}); added++;
       }
+      if (!SP.items.some(x => x.fi === fi)) SP.files.pop();
     }catch(e){ toast("Gagal membaca " + file.name + ": " + e.message, true); }
   }
   loading(false);
-  if (!SP.items.length){ SP = null; renderSppdPv(); return; }
+  const dm = dup ? ` · ${dup} data identik sudah ada di database dan tidak diikutkan` : "";
+  if (!SP.items.length){ SP = null; renderSppdPv(); if (dup) toast(dup + " data identik 100% sudah ada di database, tidak diikutkan"); return; }
   SP.active = Math.min(first, SP.items.length - 1);
-  renderSppdPv(); toast(added + " SPPD terdeteksi dari " + files.length + " file");
+  renderSppdPv(); toast(added + " SPPD terdeteksi dari " + files.length + " file" + dm);
 }
 function setActive(i){
   syncItems(); SP.active = i;
@@ -1950,7 +1991,9 @@ function renderCand(gs){
     }).join("") + `</div>`;
 }
 async function saveSppd(){
-  syncItems(); const items = readItems();
+  syncItems(); let items = readItems();
+  const dups = items.map((s,i) => isDupSppd(s) ? i : -1).filter(i => i >= 0);
+  if (dups.length){ SP.items = SP.items.filter((x,i) => !dups.includes(i)); toast(dups.length + " data identik 100% dengan database dikeluarkan dari daftar", true); if (!SP.items.length) SP = null; else SP.active = 0; renderSppdPv(); return; }
   for (let i = 0; i < items.length; i++){
     const s = items[i], n = "SPPD " + (i+1) + ": ";
     if (!s.nama) return toast(n + "nama wajib diisi", true);
@@ -1960,19 +2003,19 @@ async function saveSppd(){
     if (s.lumpsum + s.reimburse <= 0) return toast(n + "biaya (lumpsum / reimburse) belum terisi", true);
   }
   const links = SP.link.on ? groupsOf(items).map(g => ({tujuan:g.tujuan, tglBerangkat:g.tglB, tglKembali:g.tglK, ids:[...(SP.link.sel[g.key] || [])]})).filter(l => l.ids.length) : [];
-  let saved = 0; const done = new Set();
+  let saved = 0, nf = 0; const done = new Set(), nfTot = new Set(SP.items.map(x => x.fi)).size, b64 = SP.files.map(x => fileToB64(x.file));
   try{
     for (let fi = 0; fi < SP.files.length; fi++){
       const idx = SP.items.map((x,i) => x.fi === fi ? i : -1).filter(i => i >= 0); if (!idx.length) continue;
       const its = idx.map(i => items[i]), fl = SP.files[fi].file, gk = new Set(its.map(s => teamKeyOf(s.tujuan, s.tglBerangkat, s.tglKembali)));
       const lk = links.filter(l => gk.has(teamKeyOf(l.tujuan, l.tglBerangkat, l.tglKembali)));
-      loading(true, "Menyimpan " + fl.name + "…");
-      const body = {action:"saveSppd", items:its, links:lk, overwrite:false, file:{name:fl.name, mime:"application/pdf", base64:await fileToB64(fl)}};
+      loading(true, "Menyimpan " + (++nf) + "/" + nfTot + ": " + fl.name + "…");
+      const body = {action:"saveSppd", items:its, links:lk, overwrite:false, file:{name:fl.name, mime:"application/pdf", base64:await b64[fi]}};
       let j = await post(body);
       if (j.duplicate){ loading(false); if (!(await askConfirm(j.error + " Timpa data lama? (" + fl.name + ")", "Timpa"))) continue; loading(true, "Menimpa " + fl.name + "…"); j = await post(Object.assign(body, {overwrite:true})); }
       idx.forEach(i => done.add(i)); saved += its.length;
     }
-    await loadDB();
+    loadDB(true);
     SP.items = SP.items.filter((x,i) => !done.has(i));
     if (!SP.items.length) SP = null; else SP.active = 0;
     renderSppdPv(); if (saved) toast(saved + " SPPD tersimpan ✔");
@@ -2002,13 +2045,15 @@ async function onTfFiles(list){
   if (room <= 0) return toast("Maksimal " + MAXT + " file bukti transfer", true);
   if (list.length > room){ toast("Maksimal " + MAXT + " file, hanya " + room + " file pertama yang diproses", true); list = list.slice(0, room); }
   if (TF && $("#tNama")) syncTf();
-  const first = TFL.length;
+  const first = TFL.length; let dup = 0;
   for (let k = 0; k < list.length; k++){
     loading(true, "Membaca bukti transfer " + (k+1) + "/" + list.length + ": " + list[k].name);
-    try{ TFL.push(await readTfFile(list[k])); }catch(e){ toast("Gagal membaca " + list[k].name + ": " + e.message, true); }
+    try{ const e = await readTfFile(list[k]); if (isDupTf(e.f)) dup++; else TFL.push(e); }catch(e){ toast("Gagal membaca " + list[k].name + ": " + e.message, true); }
   }
   loading(false);
-  if (TFL.length > first){ TF = TFL[first]; renderTfPv(); toast((TFL.length - first) + " bukti transfer terbaca"); }
+  const dm = dup ? " · " + dup + " data identik sudah ada di database dan tidak diikutkan" : "";
+  if (TFL.length > first){ TF = TFL[first]; renderTfPv(); toast((TFL.length - first) + " bukti transfer terbaca" + dm); }
+  else if (dup) toast(dup + " data identik 100% sudah ada di database, tidak diikutkan", true);
 }
 function syncTf(){ if (TF && $("#tNama")) Object.assign(TF.f, readT()); }
 function pickTf(i){ syncTf(); TF = TFL[i]; renderTfPv(); }
@@ -2078,11 +2123,12 @@ function renderTCand(){
 }
 async function saveTf1(e, overwrite){
   const t = e.f, nm = e.file.name + ": ";
+  if (isDupTf(t)){ toast(nm + "data identik 100% sudah ada di database, tidak disimpan", true); return true; }
   if (!t.namaPenerima){ toast(nm + "nama penerima wajib diisi", true); return false; }
   if (!(t.nominal > 0)){ toast(nm + "nominal wajib diisi", true); return false; }
   if (!isISO(t.tglKirim)){ toast(nm + "tanggal kirim wajib diisi", true); return false; }
   if (e.link.on && !e.link.key && !(await askConfirm(nm + "belum ada team yang dipilih. Simpan tanpa menghubungkan ke SPPD?", "Simpan saja"))) return false;
-  loading(true, "Menyimpan " + e.file.name + "…");
+  loading(true, "Menyimpan " + e.file.name + (TFL.length > 1 ? " (" + (TFL.indexOf(e) + 1) + "/" + TFL.length + ")" : "") + "…");
   const j = await post({action:"saveTransfer", transfer:t, file:e.upload, teamKey:e.link.on ? e.link.key : "", overwrite:!!overwrite});
   if (j.duplicate){ loading(false); if (await askConfirm(nm + j.error + " Timpa data lama?", "Timpa")) return saveTf1(e, true); return false; }
   return true;
@@ -2091,7 +2137,7 @@ async function saveTransfer(overwrite, all){
   syncTf(); const list = all ? TFL.slice() : [TF]; let n = 0;
   try{
     for (const e of list){ if (all){ TF = e; } if (await saveTf1(e, overwrite)){ n++; const i = TFL.indexOf(e); if (i >= 0) TFL.splice(i, 1); } else if (!all) break; }
-    await loadDB(); TF = TFL[0] || null; renderTfPv(); if (n) toast(n + " bukti transfer tersimpan ✔");
+    loadDB(true); TF = TFL[0] || null; renderTfPv(); if (n) toast(n + " bukti transfer tersimpan ✔");
   }catch(e){ toast("Gagal menyimpan: " + e.message, true); }
   loading(false);
 }
@@ -4339,7 +4385,7 @@ function loadCfg() {
   }).catch(e => { S.cfg = null; $('cfgStatus').innerHTML = `<span class="chip err">${esc(e.message)}</span>`; });
 }
 render();
-window.__LT_APP = { S, render, start: loadCfg };   // loadCfg dijalankan SASKARA saat menu dibuka pertama kali
+window.__LT_APP = { S, render, start: loadCfg, loadFiles, getSummary, prettyUnit, JENIS_HAK };   // loadCfg dijalankan SASKARA saat menu dibuka pertama kali
 })();
 </script>
 <script>
@@ -4378,18 +4424,141 @@ window.__LT_APP = { S, render, start: loadCfg };   // loadCfg dijalankan SASKARA
 })();
 </script>
 <script>
+/* ===================== MODUL REKAP ANGGARAN: gabungan menu Anggaran + Konversi Tagihan ===================== */
+(function(){
+  const $ = s => document.querySelector(s), AG = () => window.__AG_APP, LT = () => window.__LT_APP;
+  const MON = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const R$ = n => "Rp " + Math.round(n || 0).toLocaleString("id-ID"), pad = n => String(n).padStart(2, "0");
+  const R = {y:"", m:"all", page:"rekap", loaded:false, busy:false, sum:new Map(), err:[]};
+  const ymLbl = ym => MON[+ym.slice(5) - 1] + " " + ym.slice(0, 4);
+  function sync(t){
+    R.page = t; document.querySelectorAll("#navRk button[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === t));
+    if (shell.CUR !== "rk") return;
+    $("#hSub").textContent = shell.SUB["rk:" + t];
+    try{ history.replaceState(null, "", "#" + shell.HASH["rk:" + t]); }catch(e){}
+  }
+  async function load(force){
+    if (R.busy) return; R.busy = true; $("#rkStat").textContent = "Memuat data menu Anggaran dan Konversi Tagihan…";
+    try{
+      const lt = LT(), ag = AG();
+      await Promise.all([ (force || !window.__AG_OK) ? ag.loadDB() : 0, (force || !lt.S.dl.loaded) ? lt.loadFiles() : 0 ]);
+      const files = lt.S.dl.files.filter(f => f.kind === "BBM" || f.kind === "SPPD");
+      if (!lt.S.dl.loaded && !files.length) throw new Error("daftar berkas Konversi Tagihan belum terbaca");
+      R.err = []; let n = 0;
+      for (const f of files){
+        if (!force && R.sum.has(f.id + "|" + f.updated)) continue;
+        $("#rkStat").textContent = "Membaca berkas konversi " + (++n) + "/" + files.length + ": " + f.name + "…";
+        try{ R.sum.set(f.id + "|" + f.updated, await lt.getSummary(f)); }catch(e){ R.err.push(f.name + " (" + e.message + ")"); }
+      }
+      R.loaded = true; shell.status("rk", !!window.__AG_OK && lt.S.dl.loaded);
+    }catch(e){ shell.status("rk", false); R.err.push(e.message); }
+    R.busy = false; render();
+  }
+  // ---- olah data ----
+  function model(){
+    const lt = LT(), ag = AG(), mm = new Map(), g = ym => { if (!mm.has(ym)) mm.set(ym, {ym, tf:0, tfN:0, agS:0, agN:0, bbm:0, ltr:0, bN:0, lS:0, sN:0}); return mm.get(ym); };
+    const bu = new Map(), su = new Map(), trx = [];
+    (ag.DB.sppd || []).forEach(s => { if (/^\d{4}-\d{2}/.test(s.tglBerangkat || "")){ const r = g(s.tglBerangkat.slice(0,7)); r.agS += +s.total || 0; r.agN++; } });
+    (ag.DB.transfer || []).forEach(t => { if (/^\d{4}-\d{2}/.test(t.tglKirim || "")){ const r = g(t.tglKirim.slice(0,7)); r.tf += +t.nominal || 0; r.tfN++; trx.push(t); } });
+    lt.S.dl.files.forEach(f => {
+      const s = R.sum.get(f.id + "|" + f.updated); if (!s || (f.kind !== "BBM" && f.kind !== "SPPD")) return;
+      const ym = f.year + "-" + pad(f.month), r = g(ym);
+      if (f.kind === "BBM"){ r.bbm += s.rp; r.ltr += s.liter; r.bN += s.n; const u = lt.prettyUnit(f.unit), o = bu.get(ym + "|" + u) || {ym, u, n:0, l:0, rp:0}; o.n += s.n; o.l += s.liter; o.rp += s.rp; bu.set(ym + "|" + u, o); }
+      else { r.lS += s.rp; r.sN += s.n; (s.units || []).forEach(x => { const o = su.get(ym + "|" + x[0]) || {ym, u:x[0], n:0, a:0, b:0}; o.n += x[1]; o.a += x[2]; o.b += x[3]; su.set(ym + "|" + x[0], o); }); }
+    });
+    return {mm, bu:[...bu.values()], su:[...su.values()], trx};
+  }
+  const inP = ym => ym.slice(0,4) === R.y && (R.m === "all" || ym.slice(5) === R.m);
+  function tables(){
+    const M = model(), rows = [...M.mm.values()].filter(r => inP(r.ym)).sort((a,b) => a.ym.localeCompare(b.ym));
+    const used = r => r.bbm + r.lS;
+    const rekap = {title:"Rekapitulasi Pemakaian Anggaran", head:["Bulan","Dana Ditransfer","Pemakaian BBM","Pemakaian SPPD","Total Pemakaian","Sisa / (Kurang)","% Terpakai"], types:["s","rp","rp","rp","rp","rp","pct"],
+      rows:rows.map(r => [ymLbl(r.ym), r.tf, r.bbm, r.lS, used(r), r.tf - used(r), r.tf ? used(r) / r.tf * 100 : null]),
+      post:f => { f[5] = f[1] - f[4]; f[6] = f[1] ? f[4] / f[1] * 100 : null; }};
+    const gab = {title:"Gabungan Rekap Anggaran dan Konversi Tagihan (BBM dan SPPD)", head:["Bulan","SPPD Anggaran (Keypoint)","SPPD Bukti (Konversi)","Selisih SPPD","BBM Liter","BBM Bukti (Konversi)","Total Bukti BBM + SPPD"], types:["s","rp","rp","rp","l","rp","rp"],
+      rows:rows.map(r => [ymLbl(r.ym), r.agS, r.lS, r.agS - r.lS, r.ltr, r.bbm, used(r)]), post:f => { f[3] = f[1] - f[2]; }};
+    const sel = a => a.filter(x => inP(x.ym));
+    const bbmU = {title:"BBM per Unit (bukti Konversi)", head:["Bulan","Unit","Transaksi","Liter","Nominal"], types:["s","s","n","l","rp"], rows:sel(M.bu).sort((a,b) => a.ym.localeCompare(b.ym) || a.u.localeCompare(b.u)).map(x => [ymLbl(x.ym), x.u, x.n, x.l, x.rp])};
+    const spU = {title:"SPPD per Unit (bukti Konversi)", head:["Bulan","Unit","Perjalanan","Lumpsum","Reimburse","Total"], types:["s","s","n","rp","rp","rp"], rows:sel(M.su).sort((a,b) => a.ym.localeCompare(b.ym) || a.u.localeCompare(b.u)).map(x => [ymLbl(x.ym), x.u, x.n, x.a, x.b, x.a + x.b])};
+    const st = (r) => !r.tf && !used(r) ? "-" : !used(r) ? "Belum ada bukti" : !r.tf ? "Belum ada transfer" : r.tf - used(r) > 0 ? "Sisa dana" : r.tf - used(r) < 0 ? "Kurang dana" : "Sesuai";
+    const dana = {title:"Dana yang Ditransfer vs Bukti Transaksi", head:["Bulan","Dana Ditransfer","Jml Transfer","Bukti BBM","Bukti SPPD","Total Bukti","Sisa / (Kurang)","Status"], types:["s","rp","n","rp","rp","rp","rp","st"],
+      rows:rows.map(r => [ymLbl(r.ym), r.tf, r.tfN, r.bbm, r.lS, used(r), r.tf - used(r), st(r)]), post:f => { f[5] = f[3] + f[4]; f[6] = f[1] - f[5]; f[7] = f[6] > 0 ? "Sisa dana" : f[6] < 0 ? "Kurang dana" : "Sesuai"; }};
+    const tr = {title:"Daftar Transfer Dana (menu Anggaran)", head:["Tanggal Kirim","Penerima","Bank / Rekening","Nominal","Terhubung SPPD"], types:["s","s","s","rp","s"],
+      rows:M.trx.filter(t => inP(t.tglKirim.slice(0,7))).sort((a,b) => a.tglKirim.localeCompare(b.tglKirim)).map(t => [t.tglKirim, t.namaPenerima, ((t.bankPenerima || "") + " " + (t.noRek || "")).trim(), +t.nominal || 0, t.teamKey ? "Ya" : "Belum"])};
+    return {rekap, gab, bbmU, spU, dana, tr, rows};
+  }
+  const cell = (v, t) => t === "rp" ? R$(v) : t === "n" ? Number(v || 0).toLocaleString("id-ID") : t === "l" ? Number(v || 0).toLocaleString("id-ID", {maximumFractionDigits:2}) : t === "pct" ? (v == null ? "-" : v.toFixed(1) + "%") :
+    t === "st" ? ({"Sisa dana":"g","Kurang dana":"r","Sesuai":"g"}[v] ? `<span class="pill ${{"Sisa dana":"g","Kurang dana":"r","Sesuai":"g"}[v]}">${v}</span>` : `<span class="pill y">${esc(v)}</span>`) : esc(v);
+  function foot(T){
+    if (!T.post) return null; const f = T.head.map((h,i) => T.types[i] === "rp" || T.types[i] === "n" || T.types[i] === "l" ? T.rows.reduce((s,r) => s + (+r[i] || 0), 0) : ""); f[0] = "Total"; T.post(f); return f;
+  }
+  function tbl(T){
+    if (!T.rows.length) return `<div class="card"><h2>${T.title}</h2><div class="note">Belum ada data pada periode ini.</div></div>`;
+    const f = foot(T), num = i => ["rp","n","l","pct"].includes(T.types[i]) ? ' class="num"' : "";
+    return `<div class="card"><h2>${T.title}</h2><div class="tw"><table><thead><tr>${T.head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${T.rows.map(r => `<tr>${r.map((v,i) => `<td${num(i)}>${cell(v, T.types[i])}</td>`).join("")}</tr>`).join("")}</tbody>${f ? `<tfoot><tr>${f.map((v,i) => `<th${num(i)} style="text-align:${num(i) ? "right" : "left"}">${v === "" ? "" : cell(v, T.types[i]).replace(/<[^>]+>/g, "")}</th>`).join("")}</tr></tfoot>` : ""}</table></div></div>`;
+  }
+  const kpi = (t, v, s, c) => `<div class="kpi"${c ? ` style="border-left-color:${c}"` : ""}><div class="t">${t}</div><div class="v" style="font-size:19px">${v}</div><div class="s">${s || ""}</div></div>`;
+  function render(){
+    if (!R.loaded){ $("#rkBody").innerHTML = R.busy ? "" : `<div class="note">${R.err.length ? esc(R.err.join("; ")) : "Data belum dimuat."}</div>`; return; }
+    const M = model(), ys = [...new Set([...M.mm.keys()].map(k => k.slice(0,4)))].sort().reverse();
+    if (!ys.length){ $("#rkBody").innerHTML = '<div class="note">Belum ada data di menu Anggaran maupun Konversi Tagihan.</div>'; $("#rkStat").textContent = ""; return; }
+    if (!ys.includes(R.y)) R.y = ys[0];
+    $("#rkY").innerHTML = ys.map(y => `<option${y === R.y ? " selected" : ""}>${y}</option>`).join("");
+    const ms = [...new Set([...M.mm.keys()].filter(k => k.startsWith(R.y)).map(k => k.slice(5)))].sort(); if (R.m !== "all" && !ms.includes(R.m)) R.m = "all";
+    $("#rkM").innerHTML = `<option value="all">Semua Bulan</option>` + ms.map(m => `<option value="${m}"${m === R.m ? " selected" : ""}>${MON[+m-1]}</option>`).join("");
+    const T = tables(), rk = foot(T.rekap) || [], nf = LT().S.dl.files.filter(f => (f.kind === "BBM" || f.kind === "SPPD") && inP(f.year + "-" + pad(f.month))).length;
+    $("#rkStat").innerHTML = `Sumber: ${AG().DB.sppd.length} SPPD dan ${AG().DB.transfer.length} transfer (menu Anggaran) · ${nf} berkas BBM/SPPD (Konversi Tagihan)` + (R.err.length ? `<br><span style="color:var(--bad)">Gagal dibaca: ${esc(R.err.join("; "))}</span>` : "");
+    let h = "";
+    if (R.page === "rekap"){
+      const mx = Math.max(1, ...T.rows.map(r => Math.max(r.tf, r.bbm + r.lS)));
+      h = `<div class="kpis">${kpi("Dana Ditransfer", R$(rk[1] || 0), "menu Anggaran")}${kpi("Pemakaian BBM", R$(rk[2] || 0), "bukti Konversi", "var(--acc)")}${kpi("Pemakaian SPPD", R$(rk[3] || 0), "bukti Konversi", "var(--acc)")}${kpi("Sisa / (Kurang) Dana", (rk[5] < 0 ? "(" + R$(-rk[5]) + ")" : R$(rk[5] || 0)), rk[6] == null ? "" : rk[6].toFixed(1) + "% terpakai", rk[5] < 0 ? "var(--bad)" : "var(--warn)")}</div>
+        <div class="card"><h2>Grafik Dana vs Pemakaian per Bulan</h2><div class="lg"><span><i style="background:var(--pri)"></i>Dana ditransfer</span><span><i style="background:#00a39b"></i>Pemakaian BBM</span><span><i style="background:#f5a623"></i>Pemakaian SPPD</span></div>
+        ${T.rows.map(r => `<div class="rb"><b>${ymLbl(r.ym)}</b><div><div class="tr" style="background:var(--pri);width:${r.tf / mx * 100}%"></div><div style="display:flex;height:9px;border-radius:5px;overflow:hidden;width:${(r.bbm + r.lS) / mx * 100}%"><span style="background:#00a39b;width:${(r.bbm + r.lS) ? r.bbm / (r.bbm + r.lS) * 100 : 0}%"></span><span style="background:#f5a623;flex:1"></span></div><small>${R$(r.tf)} → ${R$(r.bbm + r.lS)}</small></div></div>`).join("") || '<div class="note">Belum ada data.</div>'}</div>` + tbl(T.rekap);
+    }else if (R.page === "gab") h = tbl(T.gab) + tbl(T.bbmU) + tbl(T.spU) + `<div class="note info">SPPD Anggaran = SPPD yang diinput di menu Anggaran (keypoint). SPPD Bukti = hasil konversi laporan perjalanan dinas per unit. Data Anggaran tidak memuat unit, sehingga rincian per unit berasal dari Konversi Tagihan.</div>`;
+    else h = tbl(T.dana) + tbl(T.tr) + `<div class="note info">Sisa / (Kurang) = dana yang ditransfer dikurangi total bukti transaksi BBM dan SPPD hasil konversi pada bulan yang sama.</div>`;
+    $("#rkBody").innerHTML = h;
+  }
+  async function xls(){
+    if (!R.loaded) return; const T = tables(), wb = new ExcelJS.Workbook();
+    [["Rekapitulasi", [T.rekap]], ["Gabungan", [T.gab, T.bbmU, T.spU]], ["Dana vs Bukti", [T.dana, T.tr]]].forEach(([nm, list]) => {
+      const ws = wb.addWorksheet(nm); let r = 1;
+      list.forEach(t => {
+        ws.getCell(r, 1).value = t.title + " — " + (R.m === "all" ? "Tahun " + R.y : MON[+R.m-1] + " " + R.y); ws.getCell(r++, 1).font = {bold:true, size:12};
+        const hd = ws.getRow(r++); t.head.forEach((h,i) => { const c = hd.getCell(i+1); c.value = h; c.font = {bold:true, color:{argb:"FFFFFFFF"}}; c.fill = {type:"pattern", pattern:"solid", fgColor:{argb:"FF0B5FA5"}}; });
+        const all = t.rows.slice(), f = foot(t); if (f) all.push(f);
+        all.forEach((row, k) => { const x = ws.getRow(r++); row.forEach((v,i) => { const c = x.getCell(i+1); c.value = v; if (t.types[i] === "rp") c.numFmt = '"Rp" #,##0'; else if (t.types[i] === "l") c.numFmt = "#,##0.00"; else if (t.types[i] === "pct" && v != null){ c.value = v / 100; c.numFmt = "0.0%"; } if (f && k === all.length - 1) c.font = {bold:true}; }); });
+        r++;
+      });
+      ws.columns.forEach(c => c.width = 22);
+    });
+    const buf = await wb.xlsx.writeBuffer(), a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([buf], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})); a.download = "Rekap_Anggaran_" + R.y + (R.m === "all" ? "" : "_" + R.m) + ".xlsx"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  document.getElementById("navRk").addEventListener("click", e => { const b = e.target.closest("button[data-p]"); if (!b) return; sync(b.dataset.p); render(); window.scrollTo(0, 0); });
+  $("#rkY").onchange = e => { R.y = e.target.value; R.m = "all"; render(); };
+  $("#rkM").onchange = e => { R.m = e.target.value; render(); };
+  $("#rkRefresh").onclick = () => load(true); $("#rkXls").onclick = () => xls().catch(e => alert("Gagal export: " + e.message));
+  shell.init.rk = () => load(false);
+  shell.enter.rk = () => { shell.show("rk", "rk"); sync(R.page); render(); };
+  shell.reload.rk = () => load(true);
+  shell.dirty.rk = () => R.busy;
+})();
+</script>
+<script>
 /* ===================== START ===================== */
 (function(){
   const $ = s => document.querySelector(s);
   $("#goAlker").onclick = () => shell.open("alker");
   $("#goAng").onclick = () => shell.open("ang");
   $("#goKv").onclick = () => shell.open("kv");
+  $("#goRk").onclick = () => shell.open("rk");
   $("#btnReload").onclick = () => { const f = shell.reload[shell.CUR]; if (f) f(); };
-  ["#navAlker", "#navAg", "#navKv"].forEach(id => $(id).addEventListener("click", e => { if (e.target.closest("[data-home]")) shell.home(); }));
+  ["#navAlker", "#navAg", "#navKv", "#navRk"].forEach(id => $(id).addEventListener("click", e => { if (e.target.closest("[data-home]")) shell.home(); }));
   const h = location.hash.replace("#", ""), map = {"alker":["alker","input"], "alker-monitoring":["alker","monitoring"], "alker-kurang":["alker","kurang"],
-    "anggaran":["ang","sppd"], "anggaran-transfer":["ang","tf"], "anggaran-monitoring":["ang","mon"], "konversi":["kv","conv"], "konversi-download":["kv","dl"], "konversi-monitoring":["kv","mon"], "sppd":["ang","sppd"], "tf":["ang","tf"], "mon":["ang","mon"]};
+    "anggaran":["ang","sppd"], "anggaran-transfer":["ang","tf"], "anggaran-monitoring":["ang","mon"], "rekap-anggaran":["rk","rekap"], "rekap-anggaran-gabungan":["rk","gab"], "rekap-anggaran-dana":["rk","dana"], "konversi":["kv","conv"], "konversi-download":["kv","dl"], "konversi-monitoring":["kv","mon"], "sppd":["ang","sppd"], "tf":["ang","tf"], "mon":["ang","mon"]};
   shell.show("home", "home");
-  if (map[h]) shell.open(map[h][0], map[h][1] === "input" || map[h][1] === "sppd" || map[h][1] === "conv" ? null : map[h][1]);
+  if (map[h]) shell.open(map[h][0], map[h][1] === "input" || map[h][1] === "sppd" || map[h][1] === "conv" || map[h][1] === "rekap" ? null : map[h][1]);
 })();
 </script>
 <script>

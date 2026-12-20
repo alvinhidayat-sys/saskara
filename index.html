@@ -252,6 +252,11 @@ details.dbg pre{white-space:pre-wrap;word-break:break-word;font-size:12px;max-he
 @media(max-width:760px){.fgrid,.pvrow,.home{grid-template-columns:1fr}.hm{padding:20px 18px}header img.logo.logo-l{height:34px}}
 .nm div{padding:1px 0}
 td.ov{color:#8a5a00!important;font-weight:800;background:#fff4d6}
+.ovb{border:1px dashed #d9a21b;background:#fff;color:#8a5a00;font-weight:800;font-size:inherit;font-family:inherit;border-radius:8px;padding:6px 10px;cursor:pointer;touch-action:manipulation}.ovb:hover{background:#ffe9a8}
+.ovb small{display:block;font-weight:600;font-size:10.5px;opacity:.85}
+#agAlok .mbox{overflow:hidden}#alBody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 14px 18px}
+.alin{width:100%;font-size:18px;font-weight:700;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-align:right}
+table.tot td{font-size:15px;font-weight:800}table.tot th{text-align:center}
 @media(max-width:760px){table.ct td.ov{background:none}table.ct td .nm{text-align:right}}
 .mbox.wide{max-width:960px}
 .ibtn{border:0;background:#e7eef6;color:var(--pri-d);border-radius:8px;padding:5px 9px;font-size:12.5px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
@@ -714,7 +719,7 @@ body>header img.logo:not(.logo-l){height:clamp(22px,3.3vw,40px);max-width:30vw}
     </div>
     <div class="mgrid">
       <a class="mcard mc-alker" id="mAlker" href="#alker"><span class="ml-i">⛑️</span><span class="ml-t"><b>ALKER dan APD</b><small>Input dan monitoring alat, sarana dan APD</small></span><span class="ml-a">➜</span></a>
-      <a class="mcard mc-anggaran" id="mAng" href="#anggaran"><span class="ml-i">💰</span><span class="ml-t"><b>ANGGARAN</b><small>Kelola data anggaran dan bukti transaksi</small></span><span class="ml-a">➜</span></a>
+      <a class="mcard mc-anggaran" id="mAng" href="#anggaran"><span class="ml-i">💰</span><span class="ml-t"><b>ANGGARAN SPPD</b><small>Kelola data anggaran dan bukti transaksi</small></span><span class="ml-a">➜</span></a>
       <a class="mcard mc-rekap" id="mRk" href="#rekap"><span class="ml-i">📊</span><span class="ml-t"><b>REKAP ANGGARAN</b><small>Lihat rekapitulasi penggunaan anggaran</small></span><span class="ml-a">➜</span></a>
       <a class="mcard mc-konversi" id="mKv" href="#konversi"><span class="ml-i">📄</span><span class="ml-t"><b>KONVERSI TAGIHAN</b><small>Konversi berkas tagihan secara otomatis</small></span><span class="ml-a">➜</span></a>
     </div>
@@ -909,6 +914,7 @@ body>header img.logo:not(.logo-l){height:clamp(22px,3.3vw,40px);max-width:30vw}
 <div id="modal" class="modal hide"><div class="mbox"><div class="mhd"><b id="mTitle"></b><button id="mClose" aria-label="Tutup">✕</button></div><div id="mBody"></div></div></div>
 <div id="agModal" class="modal hide"><div class="mbox wide"><div class="mhd"><b id="agTitle"></b><button id="agClose" aria-label="Tutup">✕</button></div><div id="agBody"></div></div></div>
 <div id="agPick" class="modal hide" style="z-index:93"><div class="mbox wide"><div class="mhd"><b id="pkTitle"></b><button id="pkClose" aria-label="Tutup" type="button">✕</button></div><div id="pkBody" style="padding:0 14px 14px"></div></div></div>
+<div id="agAlok" class="modal hide" style="z-index:93"><div class="mbox wide"><div class="mhd"><b id="alTitle">Alokasikan Kelebihan</b><button id="alClose" aria-label="Tutup" type="button">✕</button></div><div id="alBody"></div></div></div>
 <div id="cfm" class="modal hide" style="z-index:95"><div class="mbox" style="max-width:420px"><div id="cfmMsg" style="padding:20px 18px 8px;font-size:15px;line-height:1.45"></div><div class="row" style="padding:10px 16px 16px;justify-content:flex-end"><button type="button" class="btn sec" id="cfmNo">Batal</button><button type="button" class="btn" id="cfmOk">Lanjutkan</button></div></div></div>
 <div id="toast"></div>
 <div id="ld">Memuat data…</div>
@@ -1957,14 +1963,19 @@ function parseTransfer(lines){
 /*PARSE_END*/
 
 /* ===================== DATABASE ===================== */
-let DB = {sppd:[], transfer:[]};
+let DB = {sppd:[], transfer:[], alokasi:[]};
+/* alokasi kelebihan antar SPPD: disimpan di server (aksi addAlokasi/deleteAlokasi); bila server belum mendukung, disimpan sementara di browser */
+const ALK = "ag_alokasi_lokal";
+const alLocal = () => { try{ return JSON.parse(localStorage.getItem(ALK) || "[]"); }catch(e){ return []; } };
+const alLocalSave = a => { try{ localStorage.setItem(ALK, JSON.stringify(a)); }catch(e){} };
+const allAlok = () => (DB.alokasi || []).concat(alLocal());
 async function loadDB(quiet){
   if (!quiet) loading(true);
   try{
     if (/PASTE_URL/.test(API_URL)) throw new Error("API_URL belum diisi (lihat bagian KONFIGURASI di index.html)");
     const j = await (await fetch(API_URL + "?action=read")).json();
     if (!j.ok) throw new Error(j.error || "Gagal membaca data");
-    DB = {sppd:j.sppd || [], transfer:j.transfer || []}; setStatus(true); window.__AG_OK = true;
+    DB = {sppd:j.sppd || [], transfer:j.transfer || [], alokasi:(j.alokasi || []).map(a => ({...a, nominal:+a.nominal || 0}))}; setStatus(true); window.__AG_OK = true;
   }catch(e){ setStatus(false); toast("Gagal memuat data: " + e.message, true); }
   loading(false);
 }
@@ -1978,10 +1989,11 @@ function buildTeams(){
   const m = new Map();
   for (const s of DB.sppd){
     const k = s.teamKey || teamKeyOf(s.tujuan, s.tglBerangkat, s.tglKembali);
-    if (!m.has(k)) m.set(k, {key:k, tujuan:s.tujuan, tglB:s.tglBerangkat, tglK:s.tglKembali, members:[], total:0, tfs:[], tfSum:0});
+    if (!m.has(k)) m.set(k, {key:k, tujuan:s.tujuan, tglB:s.tglBerangkat, tglK:s.tglKembali, members:[], total:0, tfs:[], tfSum:0, alokIn:[], alokOut:[]});
     const t = m.get(k); t.members.push(s); t.total += s.total;
   }
   for (const f of DB.transfer){ if (f.teamKey && m.has(f.teamKey)){ const t = m.get(f.teamKey); t.tfs.push(f); t.tfSum += f.nominal; } }
+  for (const a of allAlok()){ const fr = m.get(a.fromKey), to = m.get(a.toKey); if (!fr || !to) continue; fr.tfSum -= a.nominal; fr.alokOut.push(a); to.tfSum += a.nominal; to.alokIn.push(a); }
   return [...m.values()].sort((a,b) => a.tglB.localeCompare(b.tglB) || a.tujuan.localeCompare(b.tujuan));
 }
 
@@ -2346,7 +2358,7 @@ async function saveTransfer(overwrite, all){
 }
 
 /* ===================== MONITORING ===================== */
-let MF = {y:null, m:null}, MD_KEY = null;
+let MF = {y:null, m:null}, MD_KEY = null, MON_KEYS = new Set();
 function renderMon(){
   const teams = buildTeams(), per = [...new Set(teams.map(t => t.tglB.slice(0,7)))].sort();
   const years = [...new Set(per.map(p => p.slice(0,4)))].sort().reverse();
@@ -2365,7 +2377,7 @@ function renderMon(){
   $("#agMonM").onchange = e => { MF.m = e.target.value; renderMon(); };
 
   const inPer = ym => ym.slice(0,4) === MF.y && (MF.m === "all" || ym.slice(5,7) === MF.m);
-  const list = teams.filter(t => inPer(t.tglB));
+  const list = teams.filter(t => inPer(t.tglB)); MON_KEYS = new Set(list.map(t => t.key));
   const all = new Set(teams.map(t => t.key));
   const unl = DB.transfer.filter(f => (!f.teamKey || !all.has(f.teamKey)) && inPer(f.tglKirim));
   let tot = 0, tf = 0, kur = 0, lbh = 0, org = 0;
@@ -2383,13 +2395,15 @@ function renderMon(){
       <td data-label="Nama Petugas"><div class="nm">${t.members.map(m => `<div>${esc(m.nama)}</div>`).join("")}</div></td>
       <td class="c" data-label="Lama Pekerjaan">${daysBetween(t.tglB, t.tglK)} hari</td>
       <td class="num" data-label="Total Biaya">${rp(t.total)}</td>
-      <td class="num" data-label="Bukti Transfer">${t.tfs.length ? rp(t.tfSum) + `<div class="sub">${t.tfs.length} transaksi</div>` : "-"}</td>
+      <td class="num" data-label="Bukti Transfer">${(t.tfs.length || t.alokIn.length || t.alokOut.length) ? rp(t.tfSum) + (t.tfs.length ? `<div class="sub">${t.tfs.length} transaksi</div>` : "") + (t.alokIn.length ? `<div class="sub" style="color:var(--ok)">+ alokasi masuk ${rp(t.alokIn.reduce((x,a) => x + a.nominal, 0))}</div>` : "") + (t.alokOut.length ? `<div class="sub" style="color:#8a5a00">− dialokasikan ${rp(t.alokOut.reduce((x,a) => x + a.nominal, 0))}</div>` : "") : "-"}</td>
       <td class="num${kurang ? " rb" : ""}" data-label="Kekurangan">${kurang ? rp(kurang) : "-"}</td>
-      <td class="num${lebih ? " ov" : ""}" data-label="Kelebihan">${lebih ? rp(lebih) : "-"}</td>
+      <td class="num${lebih ? " ov" : ""}" data-label="Kelebihan">${lebih ? `<button type="button" class="ovb" data-act="alok" data-k="${esc(t.key)}" title="Klik untuk alokasikan kelebihan ke SPPD lain">${rp(lebih)}<small>klik untuk alokasikan</small></button>` : "-"}</td>
       <td class="c" data-label="Detail"><button class="eyeb" data-act="detail" data-k="${esc(t.key)}" title="Lihat detail" aria-label="Lihat detail">👁</button> <button class="eyeb" data-act="delTeam" data-k="${esc(t.key)}" title="Hapus data team ini" aria-label="Hapus data team ini" style="color:var(--bad)">🗑</button></td></tr>`;
   }).join("");
   $("#agMonBody").innerHTML = kpis + `<div class="card"><h2>Monitoring Anggaran Keypoint ${MF.m === "all" ? "Tahun " + MF.y : esc(MONTHS[+MF.m-1]) + " " + MF.y}</h2>
-    ${list.length ? `<div class="tw"><table class="ct"><thead><tr><th>Tanggal Berangkat</th><th>Nama Petugas</th><th>Lama Pekerjaan</th><th>Total Biaya</th><th>Bukti Transfer</th><th>Kekurangan</th><th>Kelebihan</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="mut">Tidak ada SPPD pada periode ini.</div>`}</div>` + (unl.length ? unlinkedCard(unl) : "");
+    ${list.length ? `<div class="tw"><table class="ct"><thead><tr><th>Tanggal Berangkat</th><th>Nama Petugas</th><th>Lama Pekerjaan</th><th>Total Biaya</th><th>Bukti Transfer</th><th>Kekurangan</th><th>Kelebihan</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="mut">Tidak ada SPPD pada periode ini.</div>`}</div>` + (list.length ? `<div class="card"><h2>Total</h2><div class="tw"><table class="ct tot"><thead><tr><th>Total Biaya</th><th>Bukti Transfer</th><th>Kekurangan</th><th>Kelebihan</th></tr></thead><tbody><tr>
+      <td class="num" data-label="Total Biaya">${rp(tot)}</td><td class="num" data-label="Bukti Transfer">${rp(tf)}</td>
+      <td class="num${kur ? " rb" : ""}" data-label="Kekurangan">${kur ? rp(kur) : "-"}</td><td class="num${lbh ? " ov" : ""}" data-label="Kelebihan">${lbh ? rp(lbh) : "-"}</td></tr></tbody></table></div></div>` : "") + (unl.length ? unlinkedCard(unl) : "");
   requestAnimationFrame(fixSticky);
 }
 function unlinkedCard(unl){
@@ -2408,6 +2422,12 @@ function fixSticky(){
     for (const r of h.rows){ [...r.cells].forEach(c => c.style.top = top + "px"); top += r.getBoundingClientRect().height; }
   });
 }
+function alokSect(t){
+  if (!t.alokIn.length && !t.alokOut.length) return "";
+  const teams = buildTeams(), nm = k => { const x = teams.find(z => z.key === k); return x ? esc(teamLbl(x)) + ` <span class="sub">(${esc(x.tujuan)} · ${fmtTgl(x.tglB)})</span>` : "(SPPD tidak ditemukan)"; };
+  const row = (a, dir) => `<tr><td class="ur" data-label="Arah">${dir === "in" ? "Masuk dari" : "Dialokasikan ke"}</td><td data-label="SPPD">${nm(dir === "in" ? a.fromKey : a.toKey)}</td><td class="num" data-label="Nominal">${rp(a.nominal)}</td><td class="c" data-label="Tanggal">${fmtTgl(a.tgl)}</td><td data-label="Aksi"><div class="acts"><button class="ibtn d" data-act="delAlok" data-id="${esc(a.id)}">Batalkan</button></div></td></tr>`;
+  return `<div class="sect">Alokasi Kelebihan</div><div class="tw"><table class="ct"><thead><tr><th>Arah</th><th>SPPD</th><th>Nominal</th><th>Tanggal</th><th></th></tr></thead><tbody>${t.alokIn.map(a => row(a, "in")).join("")}${t.alokOut.map(a => row(a, "out")).join("")}</tbody></table></div>`;
+}
 function openDetail(key){
   MD_KEY = key; renderDetail(); $("#agModal").classList.remove("hide");
 }
@@ -2425,6 +2445,7 @@ function renderDetail(){
     ${t.tfs.length ? `<div class="tw"><table class="ct"><thead><tr><th>Tgl Kirim</th><th>Penerima</th><th>Nominal</th><th>Keterangan</th><th></th></tr></thead><tbody>${t.tfs.sort((a,b)=>a.tglKirim.localeCompare(b.tglKirim)).map(f => `<tr>
       <td class="ur" data-label="Tgl Kirim">${fmtTgl(f.tglKirim)}</td><td data-label="Penerima">${esc(f.namaPenerima)}<div class="sub">${esc(f.bankPenerima)} ${esc(f.noRek)}</div></td><td class="num" data-label="Nominal">${rp(f.nominal)}</td><td data-label="Keterangan">${esc(f.keterangan) || "-"}</td>
       <td data-label="Aksi"><div class="acts">${f.fileUrl ? `<a class="ibtn" target="_blank" rel="noopener" href="${esc(f.fileUrl)}">Bukti</a>` : ""}<button class="ibtn" data-act="manLink" data-id="${esc(f.id)}">Pindah</button><button class="ibtn" data-act="unl" data-id="${esc(f.id)}">Lepas</button><button class="ibtn d" data-act="delT" data-id="${esc(f.id)}">Hapus</button></div></td></tr>`).join("")}</tbody></table></div>` : `<div class="mut">Belum ada bukti transfer yang terhubung.</div>`}
+    ${alokSect(t)}
     <div class="sumline">Total biaya: <b>${rp(t.total)}</b> · Bukti transfer: <b>${rp(t.tfSum)}</b> · ${d < 0 ? `Kekurangan <b style="color:var(--bad)">${rp(-d)}</b>` : d > 0 ? `Kelebihan <b style="color:#8a5a00">${rp(d)}</b>` : `<b style="color:var(--ok)">Sesuai</b>`}</div>`;
 }
 /* ---- pencocokan nama toleran: SPPD vs bukti transfer ----
@@ -2578,7 +2599,71 @@ $("#pkBody").addEventListener("click", async e => {
   else if (a === "unlink"){ if (await askConfirm("Lepaskan bukti transfer ini dari team?", "Lepaskan")) await pkLink([{id:PK.ref, teamKey:""}], true); }
   else if (a === "saveTeam"){ if (PK.sel.size) await pkLink([...PK.sel].map(id => ({id, teamKey:PK.ref}))); }
 });
+/* ---------- ALOKASI KELEBIHAN ke SPPD lain ---------- */
+const AL = {key:"", target:"", nom:0};
+const alCand = () => buildTeams().filter(x => MON_KEYS.has(x.key) && x.key !== AL.key);
+function alClose(){ $("#agAlok").classList.add("hide"); AL.key = ""; }
+function openAlok(key){
+  const t = buildTeams().find(x => x.key === key); if (!t) return;
+  if (t.tfSum - t.total <= 0) return toast("SPPD ini tidak memiliki kelebihan", true);
+  AL.key = key; AL.target = ""; AL.nom = t.tfSum - t.total; alRender(); $("#agAlok").classList.remove("hide");
+}
+function alDefault(src, tg){ const sur = src.tfSum - src.total; if (!tg) return sur; const kur = tg.total - tg.tfSum; return kur > 0 ? Math.min(sur, kur) : sur; }
+function alSum(){
+  const src = buildTeams().find(x => x.key === AL.key), tg = buildTeams().find(x => x.key === AL.target), el = $("#alSum"); if (!src || !el) return;
+  const sur = src.tfSum - src.total, n = Math.round(AL.nom) || 0, ok = tg && n > 0 && n <= sur;
+  const st = d => d < 0 ? `kekurangan <b style="color:var(--bad)">${rp(-d)}</b>` : d > 0 ? `kelebihan <b style="color:#8a5a00">${rp(d)}</b>` : `<b style="color:var(--ok)">sesuai</b>`;
+  el.innerHTML = !tg ? "Pilih SPPD tujuan terlebih dahulu." : n > sur ? `<span style="color:var(--bad)">Nominal melebihi kelebihan yang tersedia (${rp(sur)}).</span>` : n <= 0 ? "Isi nominal yang akan dialokasikan." :
+    `SPPD asal setelah alokasi: ${st(src.tfSum - n - src.total)}<br>SPPD tujuan setelah alokasi: ${st(tg.tfSum + n - tg.total)}`;
+  const b = $("#alSave"); if (b) b.disabled = !ok;
+}
+function alRender(){
+  const src = buildTeams().find(x => x.key === AL.key); if (!src){ alClose(); return; }
+  const sur = src.tfSum - src.total, list = alCand().sort((a,b) => ((b.total - b.tfSum > 0) - (a.total - a.tfSum > 0)) || a.tglB.localeCompare(b.tglB));
+  const stat = x => { const d = x.tfSum - x.total; return d < 0 ? `<span class="pill r">Kurang ${rp(-d)}</span>` : d > 0 ? `<span class="pill y">Lebih ${rp(d)}</span>` : `<span class="pill g">Sesuai</span>`; };
+  $("#alBody").innerHTML = `<div class="cd" style="cursor:default;background:#fff8e1;margin-top:12px"><div><b>Kelebihan dari: ${esc(teamLbl(src))}</b><div class="sub">${esc(src.tujuan)} · ${fmtTgl(src.tglB)} s/d ${fmtTgl(src.tglK)} · Total biaya ${rp(src.total)} · Transfer ${rp(src.tfSum)}</div><div class="sub" style="font-weight:700;color:#8a5a00">Kelebihan tersedia: ${rp(sur)}</div></div></div>
+    <div class="sect">Pilih SPPD tujuan (sesuai daftar Monitoring)</div>
+    ${list.map(x => `<label class="cd"><input type="radio" name="alT" value="${esc(x.key)}"${AL.target === x.key ? " checked" : ""}><div><b>${esc(teamLbl(x))}</b> ${stat(x)}<div class="sub">${esc(x.tujuan)} · ${fmtTgl(x.tglB)} s/d ${fmtTgl(x.tglK)} · Total biaya ${rp(x.total)} · Transfer ${rp(x.tfSum)}</div></div></label>`).join("") || `<div class="note">Tidak ada SPPD lain pada daftar Monitoring saat ini. Ubah filter Tahun/Bulan agar SPPD tujuan tampil.</div>`}
+    <div class="sect">Nominal yang dialokasikan</div>
+    <input type="number" id="alNom" class="alin" min="1" max="${sur}" step="1" value="${Math.round(AL.nom)}" inputmode="numeric">
+    <div class="row" style="margin-top:6px"><button type="button" class="ibtn" data-al="all">Isi semua kelebihan (${rp(sur)})</button></div>
+    <div class="sumline" id="alSum"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sec" type="button" data-al="close">Batal</button><button class="btn" type="button" id="alSave" data-al="save" disabled>Alokasikan</button></div>`;
+  alSum();
+}
+$("#alClose").onclick = alClose;
+$("#agAlok").addEventListener("click", e => { if (e.target.id === "agAlok") alClose(); });
+$("#alBody").addEventListener("change", e => {
+  if (e.target.name === "alT"){ AL.target = e.target.value; const s = buildTeams(); AL.nom = alDefault(s.find(x => x.key === AL.key), s.find(x => x.key === AL.target)); alRender(); }
+});
+$("#alBody").addEventListener("input", e => { if (e.target.id === "alNom"){ AL.nom = +e.target.value || 0; alSum(); } });
+$("#alBody").addEventListener("click", async e => {
+  const b = e.target.closest("[data-al]"); if (!b) return; const a = b.dataset.al;
+  if (a === "close") alClose();
+  else if (a === "all"){ const s = buildTeams().find(x => x.key === AL.key); AL.nom = s.tfSum - s.total; alRender(); }
+  else if (a === "save") await alSave();
+});
+async function alSave(){
+  const s = buildTeams(), src = s.find(x => x.key === AL.key), tg = s.find(x => x.key === AL.target); if (!src || !tg) return;
+  const n = Math.round(AL.nom), sur = src.tfSum - src.total; if (!(n > 0) || n > sur) return toast("Nominal tidak valid", true);
+  if (!(await askConfirm("Alokasikan " + rp(n) + " dari kelebihan SPPD " + teamLbl(src) + " ke SPPD " + teamLbl(tg) + "?", "Alokasikan"))) return;
+  const rec = {id:"AL" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fromKey:src.key, toKey:tg.key, nominal:n, tgl:new Date().toISOString().slice(0, 10), keterangan:""};
+  loading(true, "Menyimpan alokasi…"); let fail = "";
+  try{ await post({action:"addAlokasi", ...rec}); await loadDB(true); }catch(e){ fail = e.message; const l = alLocal(); l.push({...rec, id:"L" + rec.id}); alLocalSave(l); }
+  alClose(); renderMon(); if (MD_KEY) renderDetail(); loading(false);
+  toast(fail ? "Alokasi tampil, tetapi baru tersimpan di browser ini: " + fail + ". Pastikan code.gs mendukung aksi addAlokasi." : "Alokasi kelebihan berhasil disimpan ✔", !!fail);
+}
 async function runAct(act, id){
+  if (act === "delAlok"){
+    if (!(await askConfirm("Batalkan alokasi kelebihan ini? Nominal akan kembali ke SPPD asal.", "Batalkan alokasi"))) return;
+    loading(true, "Membatalkan alokasi…");
+    try{
+      if (String(id).startsWith("L")) alLocalSave(alLocal().filter(a => a.id !== id));
+      else { await post({action:"deleteAlokasi", id}); await loadDB(true); }
+      renderMon(); if (MD_KEY) renderDetail(); toast("Alokasi dibatalkan ✔");
+    }catch(e){ toast("Gagal membatalkan: " + e.message, true); }
+    loading(false); return;
+  }
   const ask2 = async (m1, m2) => (await askConfirm(m1, "Lanjutkan")) && (await askConfirm(m2, "Ya, hapus permanen"));   // 2 kali konfirmasi sebelum hapus
   if (act === "delTeam"){
     const t = buildTeams().find(x => x.key === id); if (!t) return toast("Data team tidak ditemukan", true);
@@ -2608,7 +2693,7 @@ async function runAct(act, id){
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
-  if (b.dataset.act === "detail") openDetail(b.dataset.k); else if (b.dataset.act === "manLink") pkOpen("tf", b.dataset.id); else if (b.dataset.act === "manTeam") pkOpen("team", b.dataset.k); else runAct(b.dataset.act, b.dataset.act === "delTeam" ? b.dataset.k : b.dataset.id);
+  if (b.dataset.act === "detail") openDetail(b.dataset.k); else if (b.dataset.act === "alok") openAlok(b.dataset.k); else if (b.dataset.act === "manLink") pkOpen("tf", b.dataset.id); else if (b.dataset.act === "manTeam") pkOpen("team", b.dataset.k); else runAct(b.dataset.act, b.dataset.act === "delTeam" ? b.dataset.k : b.dataset.id);
 });
 window.addEventListener("resize", () => requestAnimationFrame(fixSticky));
 

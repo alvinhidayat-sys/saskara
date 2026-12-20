@@ -256,7 +256,7 @@ td.ov{color:#8a5a00!important;font-weight:800;background:#fff4d6}
 .ovb small{display:block;font-weight:600;font-size:10.5px;opacity:.85}
 #agAlok .mbox{overflow:hidden}#alBody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 14px 18px}
 .alin{width:100%;font-size:18px;font-weight:700;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-align:right}
-table.tot td{font-size:15px;font-weight:800}table.tot th{text-align:center}
+table.tot th,table.tot td{text-align:center!important;vertical-align:middle!important}table.tot td{font-size:16px;font-weight:800;white-space:nowrap;padding:14px 10px}table.tot td .tv{display:inline-block;white-space:nowrap;padding:6px 16px;border-radius:8px}table.tot td .tv.k{color:var(--bad);background:#fdecec}table.tot td .tv.l{color:#8a5a00;background:#fff4d6}
 @media(max-width:760px){table.ct td.ov{background:none}table.ct td .nm{text-align:right}}
 .mbox.wide{max-width:960px}
 .ibtn{border:0;background:#e7eef6;color:var(--pri-d);border-radius:8px;padding:5px 9px;font-size:12.5px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
@@ -2402,8 +2402,8 @@ function renderMon(){
   }).join("");
   $("#agMonBody").innerHTML = kpis + `<div class="card"><h2>Monitoring Anggaran Keypoint ${MF.m === "all" ? "Tahun " + MF.y : esc(MONTHS[+MF.m-1]) + " " + MF.y}</h2>
     ${list.length ? `<div class="tw"><table class="ct"><thead><tr><th>Tanggal Berangkat</th><th>Nama Petugas</th><th>Lama Pekerjaan</th><th>Total Biaya</th><th>Bukti Transfer</th><th>Kekurangan</th><th>Kelebihan</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="mut">Tidak ada SPPD pada periode ini.</div>`}</div>` + (list.length ? `<div class="card"><h2>Total</h2><div class="tw"><table class="ct tot"><thead><tr><th>Total Biaya</th><th>Bukti Transfer</th><th>Kekurangan</th><th>Kelebihan</th></tr></thead><tbody><tr>
-      <td class="num" data-label="Total Biaya">${rp(tot)}</td><td class="num" data-label="Bukti Transfer">${rp(tf)}</td>
-      <td class="num${kur ? " rb" : ""}" data-label="Kekurangan">${kur ? rp(kur) : "-"}</td><td class="num${lbh ? " ov" : ""}" data-label="Kelebihan">${lbh ? rp(lbh) : "-"}</td></tr></tbody></table></div></div>` : "") + (unl.length ? unlinkedCard(unl) : "");
+      <td data-label="Total Biaya">${rp(tot)}</td><td data-label="Bukti Transfer">${rp(tf)}</td>
+      <td data-label="Kekurangan">${kur ? `<span class="tv k">${rp(kur)}</span>` : "-"}</td><td data-label="Kelebihan">${lbh ? `<span class="tv l">${rp(lbh)}</span>` : "-"}</td></tr></tbody></table></div></div>` : "") + (unl.length ? unlinkedCard(unl) : "");
   requestAnimationFrame(fixSticky);
 }
 function unlinkedCard(unl){

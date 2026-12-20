@@ -944,6 +944,7 @@ body>header img.logo:not(.logo-l){height:clamp(22px,3.3vw,40px);max-width:30vw}
       <input type="file" id="rp-picker" class="hide" multiple accept=".xlsx,.xlsm">
       <ul class="files" id="rp-fileList"></ul>
       <label class="opt"><input type="checkbox" id="rp-optDup" checked><span>Kecualikan baris yang sama persis antar file (agar tidak terhitung ganda).</span></label>
+      <label class="opt"><input type="checkbox" id="rp-optRep" checked><span>Hitung pekerjaan Korektif pada aset Repeater sebagai Telekomunikasi Korektif (sesuai Rekap Oktober). Matikan jika ingin dimasukkan ke SCADA Korektif.</span></label>
     </section>
     <section class="card vc"><h2><span class="num">2</span> Rekap</h2>
       <button class="btn big" id="rp-btnHitung" disabled>Hitung Rekap Pekerjaan</button>
@@ -5134,8 +5135,8 @@ const ROWS=[
 /* AREA -> kolom unit: Tahuna dan Kotamobagu masuk kolom Manado */
 function unitIdx(a){a=norm(a);return /gorontalo/.test(a)?1:/palu/.test(a)?2:/luwuk/.test(a)?3:/toli/.test(a)?4:/manado|tahuna|kotamobagu/.test(a)?0:-1}
 /* kelompok: JENIS ASET Repeater = Telekomunikasi; TIM Har Proteksi = Elektro Mekanik & Proteksi; selain itu SCADA */
-function catKey(r){const p=norm(r.pek),t=norm(r.tim),a=norm(r.aset),gh=/gardu/.test(p),t2=/tier ?2/.test(p),kr=/korektif/.test(p);
- if(/repeater/.test(a))return kr?'TEL:K':'TEL:PR';
+function catKey(r,repTel){const p=norm(r.pek),t=norm(r.tim),a=norm(r.aset),gh=/gardu/.test(p),t2=/tier ?2/.test(p),kr=/korektif/.test(p);
+ if(/repeater/.test(a)&&(repTel!==false||!kr))return kr?'TEL:K':'TEL:PR';
  if(/proteksi/.test(t))return t2?(gh?'EM:T2GH':'EM:T2KP'):kr?(gh?'EM:KGH':'EM:KKP'):gh?'EM:PGH':'EM:PKP';
  return kr?'SC:K':gh?'SC:PGH':'SC:PKP'}
 function parseYM(tgl,bln){tgl=String(tgl||'');let y=0,m=0,x=tgl.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
@@ -5143,9 +5144,9 @@ function parseYM(tgl,bln){tgl=String(tgl||'');let y=0,m=0,x=tgl.match(/(\d{1,2})
  const bi=MON.findIndex(n=>norm(n)===norm(bln));if(bi>=0)m=bi+1;
  return y&&m>=1&&m<=12?{y,m}:null}
 const rowKey=r=>[r.tgl,r.lokasi,r.aset,r.area,r.tim,r.pek,r.uraian].map(norm).join('|');
-function tally(P,w,r){const ym=parseYM(r.tgl,r.bln);if(!ym){w.bad++;return}
+function tally(P,w,r,opt){const ym=parseYM(r.tgl,r.bln);if(!ym){w.bad++;return}
  const u=unitIdx(r.area);if(u<0){w.unk[r.area]=(w.unk[r.area]||0)+1;return}
- const id=ym.y+'-'+ym.m,o=P[id]||(P[id]={y:ym.y,m:ym.m,data:{},n:0}),k=catKey(r);
+ const id=ym.y+'-'+ym.m,o=P[id]||(P[id]={y:ym.y,m:ym.m,data:{},n:0}),k=catKey(r,opt&&opt.repTel);
  (o.data[k]||(o.data[k]=[0,0,0,0,0]))[u]++;o.n++}
 function table(data){const z=()=>[0,0,0,0,0],add=(a,b)=>a.map((x,i)=>x+b[i]),sum=a=>a.reduce((s,x)=>s+x,0);let tot=z();
  const rows=ROWS.map(r=>{const v=r.h?Object.keys(data).filter(k=>k.split(':')[0]===r.k).reduce((a,k)=>add(a,data[k]),z()):(data[r.k]||z()).slice();return Object.assign({},r,{v,tot:sum(v)})});
@@ -5177,16 +5178,21 @@ const note=(k,h)=>{const d=document.createElement('div');d.className='note '+k;d
 /* ---------- membaca Excel (di browser; file tidak dikirim ke server) ---------- */
 function cv(v){if(v==null)return'';if(v instanceof Date)return v.getUTCDate()+'/'+(v.getUTCMonth()+1)+'/'+v.getUTCFullYear();
   if(typeof v==='object'){if(v.richText)return v.richText.map(x=>x.text).join('').trim();if('result'in v)return cv(v.result);if(v.text!=null)return cv(v.text);return''}return String(v).trim()}
-async function readFile(f){
-  const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());const ws=wb.worksheets[0];if(!ws)throw new Error('sheet kosong');
+function scanSheet(ws){
   let hr=0,col={};
   for(let r=1;r<=Math.min(ws.rowCount,20)&&!hr;r++){const m={};ws.getRow(r).eachCell((c,i)=>{m[C.norm(cv(c.value))]=i});if(m['pekerjaan']&&m['area']){hr=r;col=m}}
-  if(!hr)throw new Error('header (NO, TANGGAL, BULAN, LOKASI, JENIS ASET, AREA, ..., PEKERJAAN) tidak ditemukan');
+  if(!hr)return null;
   const out=[];
   for(let r=hr+1;r<=ws.rowCount;r++){const w=ws.getRow(r),g=n=>col[n]?cv(w.getCell(col[n]).value):'';
-    if(!/^\d+$/.test(g('no'))||!g('area'))continue;   // baris tanda tangan/catatan di bawah tabel diabaikan
+    if(!/^\d+$/.test(g('no'))||!g('area'))continue;   // baris judul ulang/tanda tangan di bawah tabel diabaikan
     out.push({tgl:g('tanggal'),bln:g('bulan'),lokasi:g('lokasi'),aset:g('jenis aset'),area:g('area'),tim:g('tim'),pek:g('pekerjaan'),uraian:g('uraian pekerjaan')})}
   return out}
+async function readFile(f){
+  const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());let best=null;
+  /* file bisa berisi beberapa sheet (mis. hasil pivot "Details for ..."): dipakai sheet dengan baris pekerjaan terbanyak */
+  wb.worksheets.forEach(ws=>{const o=scanSheet(ws);if(o&&o.length&&(!best||o.length>best.rows.length))best={name:ws.name,rows:o}});
+  if(!best)throw new Error('header (NO, TANGGAL, BULAN, LOKASI, JENIS ASET, AREA, ..., PEKERJAAN) tidak ditemukan di sheet mana pun');
+  best.rows.sheet=best.name;return best.rows}
 
 /* ---------- daftar berkas ---------- */
 function addFiles(list){
@@ -5257,8 +5263,9 @@ async function hitung(){
     for(let i=0;i<S.files.length;i++){
       const f=S.files[i];$('hint').textContent='Membaca '+(i+1)+'/'+S.files.length+': '+f.name+'...';
       let rows;try{rows=await readFile(f)}catch(e){throw new Error(f.name+': '+e.message)}
+      note('','<b>'+esc(f.name)+'</b>: dibaca dari sheet &ldquo;'+esc(rows.sheet)+'&rdquo; ('+rows.length+' baris pekerjaan).');
       const keys=new Set();names.push(f.name);
-      rows.forEach(r=>{const k=C.rowKey(r);if(dd&&seen.some(s=>s.has(k))){w.dup++;return}keys.add(k);C.tally(P,w,r);total++});
+      rows.forEach(r=>{const k=C.rowKey(r);if(dd&&seen.some(s=>s.has(k))){w.dup++;return}keys.add(k);C.tally(P,w,r,{repTel:$('optRep').checked});total++});
       seen.push(keys)}
     if(!Object.keys(P).length)throw new Error('Tidak ada baris pekerjaan yang bisa dihitung. Cek isi kolom TANGGAL/BULAN, AREA, dan PEKERJAAN.');
     if(w.dup)note('w',w.dup+' baris sama persis dengan file sebelumnya dan tidak dihitung ganda.');

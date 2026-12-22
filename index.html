@@ -909,19 +909,11 @@ body>header img.logo:not(.logo-l){height:clamp(22px,3.3vw,40px);max-width:30vw}
       <option value="GAJI">Hak Normatif: Bukti Bayar Gaji Tenaga Kerja (.pdf)</option>
     </select>
     <div class="hint" id="lt-periodHint"></div>
-    <div id="lt-gemPanel" class="hide" style="margin-top:10px;padding:12px;border:1px solid #cfe0f1;border-radius:10px;background:#f6faff">
-      <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="lt-gemOn"> Pakai AI Gemini untuk halaman scan / foto (lebih akurat dari OCR biasa)</label>
-      <div id="lt-gemBox" class="hide" style="margin-top:8px">
-        <label for="lt-gemKey" style="font-size:12px">API key Gemini (hanya disimpan di browser ini, tidak ikut ke GitHub)</label>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <input type="password" id="lt-gemKey" autocomplete="off" placeholder="tempel API key di sini" style="flex:1;min-width:220px">
-          <button class="btn ghost" id="lt-gemShow" type="button">Lihat</button>
-          <button class="btn ghost" id="lt-gemTest" type="button">Uji koneksi</button>
-        </div>
-        <label for="lt-gemModel" style="font-size:12px;margin-top:6px;display:block">Model</label>
-        <input type="text" id="lt-gemModel" value="gemini-4-hydrogen" style="max-width:260px">
-        <div class="hint" id="lt-gemStatus" style="display:block">Halaman scan dikirim ke Google sebagai gambar. Tutup nomor rekening bila perlu. Hasil tetap diperiksa di layar koreksi.</div>
-      </div>
+    <div id="lt-enginePanel" class="hide" style="margin-top:10px">
+      <label for="lt-srv">Server PaddleOCR (opsional; kosongkan agar dibaca di browser)</label>
+      <input type="text" id="lt-srv" placeholder="http://localhost:8765">
+      <label for="lt-pdfApi">URL Web App penyimpanan foto SPPD (SppdFoto.gs, berakhiran /exec)</label>
+      <input type="text" id="lt-pdfApi" placeholder="https://script.google.com/macros/s/.../exec">
     </div>
     <div class="status" id="lt-cfgStatus"></div>
     <div id="lt-gajiPanel" class="hide">
@@ -958,6 +950,7 @@ body>header img.logo:not(.logo-l){height:clamp(22px,3.3vw,40px);max-width:30vw}
     <div id="lt-notes"></div>
     <div id="lt-review"></div>
     <div class="results" id="lt-results"></div>
+    <button type="button" class="btn big hide" id="lt-btnSave">Simpan Data</button>
   </section>
 
   <section class="card hide" id="lt-cardDl" aria-labelledby="lt-hdl">
@@ -966,6 +959,10 @@ body>header img.logo:not(.logo-l){height:clamp(22px,3.3vw,40px);max-width:30vw}
       <div><label for="lt-dlTahun">Tahun</label><select id="lt-dlTahun" disabled></select></div>
       <div><label for="lt-dlBulan">Bulan</label><select id="lt-dlBulan" disabled></select></div>
       <div><label for="lt-dlJenis">Jenis Berkas</label><select id="lt-dlJenis" disabled></select></div>
+    </div>
+    <div class="gtools hide" id="lt-dlFmt">
+      <button type="button" class="btn ghost" id="lt-dlXls">Download file Excel</button>
+      <button type="button" class="btn ghost" id="lt-dlPdf">Download file PDF</button>
     </div>
     <div class="hint" id="lt-dlHint"></div>
     <div class="results" id="lt-dlList" aria-live="polite"></div>
@@ -3979,7 +3976,7 @@ function render() {
   $('dropTitle').textContent = S.menu === 'BBM' ? 'Seret file Data Transaksi BBM ke sini (maks. ' + MAX_BBM + ' file)' : 'Seret file PDF SPPD ke sini';
   $('dropSub').textContent = S.menu === 'BBM' ? 'format .xlsx (boleh beberapa file, maksimal ' + MAX_BBM + '), atau klik untuk memilih' : 'format .pdf (boleh beberapa file), atau klik untuk memilih';
   $('optDupWrap').classList.toggle('hide', S.menu !== 'BBM');
-  $('gemPanel').classList.toggle('hide', S.menu !== 'SPPD'); gemSync();
+  $('enginePanel').classList.toggle('hide', S.menu !== 'SPPD');
   $('periodHint').textContent = G_
     ? 'Periode (bulan dan tahun) dibaca otomatis dari isi PDF bukti bayar. Penggabungan antar periode hanya berlaku untuk BBM dan SPPD.'
     : 'Periode tagihan (bulan dan tahun) dibaca otomatis dari isi berkas' + (S.menu === 'BBM' ? ' (tanggal transaksi)' : ' (tanggal berangkat)') + '. Bila satu berkas memuat beberapa bulan, data dipisah per bulan. Bulan yang filenya sudah ada di database otomatis digabung ke file tersebut; bulan yang belum ada dibuat sebagai file baru.';
@@ -4076,8 +4073,61 @@ async function pump() {
 }
 
 /* ---------- simpan hasil ke folder BBM / SPPD ---------- */
+const PENDING = [];
 async function saveResult(kind, name, bytes, mime, summary) {
   mime = mime || XLSX_MIME;
+  PENDING.push({ label: name, run: () => uploadResult(kind, name, bytes, mime, summary) });
+  return { name, bytes, mime };
+}
+/* ---- foto SPPD: Tahun / Bulan / Unit / satu folder per surat (form + bukti yang menempel) ---- */
+function queueFoto(rows) {
+  rows.forEach(r => {
+    const d = String(r.form.tgl_berangkat || '').match(/^(\d{4})-(\d{2})-\d{2}/);
+    if (!d) { note('w', `<b>${esc(r.file)} hal. ${r.pageNo}:</b> tanggal berangkat kosong, foto tidak disimpan.`); return; }
+    const info = { tahun: d[1], bulan: `${d[2]}_${MONTHS[+d[2] - 1]}`, unit: r.unit,
+      key: [d[0], U(r.form.nama).replace(/[^A-Z]/g, ''), (String(r.form.nomor_sppd).match(/\d+/) || [''])[0]].join('|') };
+    PENDING.push({ label: `Foto SPPD ${r.form.nama} (${d[0]})`, run: () => saveFoto(info, r) });
+  });
+}
+async function pageJpeg(page, quality) {
+  const v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(3, 1700 / v1.width) });
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', quality)); cv.width = cv.height = 0;
+  return blob;
+}
+async function pdfGs(fn, ...args) {
+  const url = $('pdfApi').value.trim();
+  if (!url) throw new Error('URL penyimpanan foto SPPD belum diisi.');
+  const j = await (await fetch(url, { method: 'POST', body: JSON.stringify({ fn, args }) })).json();
+  if (!j.ok) throw new Error(j.error);
+  return j.data;
+}
+const PDF_DOCS = new WeakMap();
+async function saveFoto(info, row) {
+  const t = await pdfGs('sppdBegin', info);
+  const sisa = row.pages.slice(t.count);   // halaman yang belum ada di folder surat ini
+  if (!sisa.length) { log(`  sudah ada di database (${t.name}), dilewati.`, 'w'); return; }
+  if (!PDF_DOCS.has(row.src)) PDF_DOCS.set(row.src, row.src.arrayBuffer().then(b => pdfjsLib.getDocument({ data: new Uint8Array(b) }).promise));
+  const pdf = await PDF_DOCS.get(row.src);
+  for (let i = 0; i < sisa.length; i++) {
+    const blob = await pageJpeg(await pdf.getPage(sisa[i]), 0.85);
+    await pdfGs('sppdPage', t.id, t.count + i + 1, await sliceB64(blob, 0, blob.size));
+  }
+  log(`  ${t.name}: ${sisa.length} foto disimpan.`, 'o');
+}
+async function saveAll() {
+  const b = $('btnSave'); b.disabled = true; let fail = 0;
+  for (const job of PENDING.slice()) {
+    try { log('Menyimpan ' + job.label + '...'); await job.run(); PENDING.splice(PENDING.indexOf(job), 1); }
+    catch (e) { fail++; log(`${job.label}: GAGAL - ${e.message}`, 'e'); }
+  }
+  note(fail ? 'e' : 'o', fail ? `${fail} file gagal disimpan. Tekan "Simpan Data" lagi.` : 'Semua data tersimpan di database.');
+  S.dl.loaded = false; b.disabled = false; b.classList.toggle('hide', !PENDING.length);
+}
+window.addEventListener('beforeunload', e => { if (PENDING.length) { e.preventDefault(); e.returnValue = ''; } });
+async function uploadResult(kind, name, bytes, mime, summary) {
   const { sessionUrl } = await gs('startUpload', { target: 'out-' + kind, name, mime, size: bytes.length });
   const r = await putChunks(sessionUrl, bytes.length, async (a, b) => LT.xl.u8ToB64(bytes.subarray(a, b)));
   const info = await gs('finalizeResult', 'out-' + kind, name, r.id, summary ? JSON.stringify(summary) : '');
@@ -4156,7 +4206,7 @@ async function convertBbm(items) {
       rows.forEach(t => { const j = LT.xl.properCase(t.bbm), o = sm.jenis[j] || (sm.jenis[j] = [0, 0, 0]); o[0]++; o[1] = Math.round((o[1] + t.vol) * 100) / 100; o[2] += t.total; });
       const info = await saveResult('BBM', name, out.bytes, null, sm);
       const how = ex ? `${rows.length - old.length} transaksi baru digabung ke file ${plabel} yang sudah ada` : `file ${plabel} baru dibuat`;
-      addResult(info, `${plabel}: ${how}. Total ${out.blok} transaksi, ${out.totalLiter.toLocaleString('id-ID')} liter, ${rp(out.totalRp)}. Disimpan di folder BBM.`); made++;
+      addResult(info, `${plabel}: ${how}. Total ${out.blok} transaksi, ${out.totalLiter.toLocaleString('id-ID')} liter, ${rp(out.totalRp)}. Belum disimpan; tujuan folder BBM.`); made++;
     }
   }
   if (unknown.length) note('w', `<b>${unknown.length} transaksi tidak dikenali unitnya</b> (Nama Project tidak memuat Manado, Palu/Luwuk, atau Gorontalo) dan tidak dimasukkan: ${esc(Array.from(new Set(unknown.map(r => r.proj))).join('; '))}`);
@@ -4219,6 +4269,7 @@ async function ocrCanvas(cv) {
   const w = await getOcr(); const r = await w.recognize(cv, {}, { text: true, blocks: true, tsv: true });
   let words = (r.data.words || []).filter(x => x.bbox).map(x => ({ s: x.text, x0: x.bbox.x0, y0: x.bbox.y0, x1: x.bbox.x1, y1: x.bbox.y1 }));
   if (!words.length && r.data.tsv) words = tsvWords(r.data.tsv);
+  ocrCanvas.words = words.map(w => ({ s: w.s, x0: w.x0, x1: w.x1, cy: (w.y0 + w.y1) / 2, h: w.y1 - w.y0 }));
   const lines = words.length ? wordsToLines(words) : [];
   return lines.length ? lines : r.data.text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
@@ -4377,99 +4428,76 @@ function canonNames(rows) {
   });
 }
 
-/* ---------- Gemini (opsional): baca halaman scan SPPD sebagai gambar. Kunci hanya di localStorage browser ---------- */
-const GEM = { get on() { try { return localStorage.getItem('lt_gem_on') === '1'; } catch (e) { return false; } }, get key() { try { return (localStorage.getItem('lt_gem_key') || '').trim(); } catch (e) { return ''; } }, get model() { try { return (localStorage.getItem('lt_gem_model') || 'gemini-4-hydrogen').trim(); } catch (e) { return 'gemini-4-hydrogen'; } } };
-const gemSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-function gemSync() {
-  const on = $('gemOn'); if (!on) return;
-  on.checked = GEM.on; $('gemBox').classList.toggle('hide', !GEM.on);
-  if (document.activeElement !== $('gemKey')) $('gemKey').value = GEM.key;
-  $('gemModel').value = GEM.model;
+/* ---------- Analisa Tata Letak (metode utama): baris & kolom disusun dari koordinat kata.
+   Pendekatan mengacu pada pdftables-ts dan pdf.js-extract (toleransi baris/kolom), ditulis ulang untuk formulir SPPD ---------- */
+function layoutLines(words) {
+  const ws = (words || []).filter(w => w.s && String(w.s).trim() && w.h > 0);
+  if (!ws.length) return [];
+  const hs = ws.map(w => w.h).sort((a, b) => a - b), med = hs[Math.floor(hs.length / 2)];
+  /* luruskan halaman scan yang miring: pilih kemiringan yang membuat baris paling rapat */
+  const score = k => { const bin = new Map(); ws.forEach(w => { const b = Math.round((w.cy - k * (w.x0 + w.x1) / 2) / (med / 3)); bin.set(b, (bin.get(b) || 0) + 1); }); let t = 0; bin.forEach(n => { t += n * n; }); return t; };
+  let slope = 0, best = score(0);
+  for (let i = -10; i <= 10; i++) { const k = i * 0.005, v = score(k); if (v > best * 1.05) { best = v; slope = k; } }
+  const list = ws.map(w => Object.assign({}, w, { ly: w.cy - slope * (w.x0 + w.x1) / 2 })).sort((a, b) => a.ly - b.ly);
+  const rows = [];
+  list.forEach(w => {
+    const r = rows[rows.length - 1];
+    if (r && Math.abs(w.ly - r.y) <= med * 0.55) { r.items.push(w); r.y += (w.ly - r.y) / r.items.length; } else rows.push({ y: w.ly, items: [w] });
+  });
+  return rows.map(r => {
+    let out = '', prev = null;
+    r.items.sort((a, b) => a.x0 - b.x0).forEach(w => {
+      if (prev !== null) { const gap = w.x0 - prev; out += gap > med * 1.5 ? '   ' : gap < med * 0.12 ? '' : ' '; }
+      out += String(w.s).trim(); prev = w.x1;
+    });
+    return out;
+  }).filter(Boolean);
 }
-document.addEventListener('change', e => { if (e.target && e.target.id === 'lt-gemOn') { gemSet('lt_gem_on', e.target.checked ? '1' : '0'); gemSync(); } if (e.target && e.target.id === 'lt-gemModel') gemSet('lt_gem_model', e.target.value.trim()); });
-document.addEventListener('input', e => { if (e.target && e.target.id === 'lt-gemKey') gemSet('lt_gem_key', e.target.value.trim()); });
-document.addEventListener('click', async e => {
-  const id = e.target && e.target.id;
-  if (id === 'lt-gemShow') { const k = $('gemKey'); k.type = k.type === 'password' ? 'text' : 'password'; e.target.textContent = k.type === 'password' ? 'Lihat' : 'Sembunyikan'; }
-  if (id === 'lt-gemTest') {
-    const st = $('gemStatus'); st.textContent = 'Menguji koneksi...';
-    try { const r = await gemCall([{ type: 'text', text: 'Balas hanya dengan kata: OK' }], null); st.textContent = 'Terhubung. Balasan model: ' + String(r).slice(0, 40); }
-    catch (err) { st.textContent = 'Gagal: ' + err.message; }
+/* PaddleOCR: tanpa alamat server, dijalankan langsung di browser (PaddleOCR.js) */
+let paddleWeb = null;
+async function ocrReader() {
+  const srv = $('srv').value.trim().replace(/\/+$/, '');
+  if (srv) {
+    try { if (!(await (await fetch(srv + '/health')).json()).ok) throw 0; }
+    catch (e) { throw new Error('Server PaddleOCR tidak terhubung. Kosongkan alamatnya untuk membaca di browser.'); }
+    return async (img, n) => {
+      const r = await fetch(srv + '/ocr', { method: 'POST', body: img }), j = await r.json();
+      if (!r.ok) throw new Error(`PaddleOCR halaman ${n}: ${j.error || r.status}`);
+      return j.words;
+    };
   }
-});
-const GEM_SCHEMA = { type: 'object', properties: {
-  page_type: { type: 'string', enum: ['form', 'receipt', 'other'] },
-  nomor_sppd: { type: 'string' }, nama: { type: 'string' }, tempat_berangkat: { type: 'string' }, tempat_tujuan: { type: 'string' },
-  tgl_berangkat: { type: 'string' }, tgl_kembali: { type: 'string' }, maksud: { type: 'string' },
-  konsumsi: { type: 'integer' }, cuci_pakaian: { type: 'integer' }, transport_lokal: { type: 'integer' }, jumlah_a: { type: 'integer' },
-  jumlah_b: { type: 'integer' }, total: { type: 'integer' },
-  tiket_items: { type: 'array', items: { type: 'integer' } }, penginapan_items: { type: 'array', items: { type: 'integer' } } },
-  required: ['page_type'] };
-const GEM_PROMPT = 'Halaman ini dari berkas perjalanan dinas PLN Nusa Daya. Tentukan page_type: "form" bila ini formulir "LAPORAN PERJALANAN DINAS & PERMOHONAN RESTITUSI", "receipt" bila kwitansi/invoice/tiket/bukti bayar, selain itu "other". ' +
-  'Bila form, isi semua field persis seperti tertulis. Tanggal format YYYY-MM-DD. Semua nominal rupiah sebagai bilangan bulat tanpa titik. Kosongkan string atau isi 0 bila tidak ada. ' +
-  'tiket_items = nominal tiap baris pada "Tiket Pesawat/Darat/Laut" (Tiket Pergi, Tiket Pulang, dan baris tiket lain) yang lebih dari 0. penginapan_items = nominal tiap baris pada "Penginapan" yang lebih dari 0. ' +
-  'konsumsi, cuci_pakaian, transport_lokal dari bagian Lumpsum. jumlah_a, jumlah_b, total seperti yang tercetak. Jangan menebak: bila tidak terbaca beri 0 atau string kosong.';
-function gemText(j) {
-  if (j && typeof j.output_text === 'string') return j.output_text;
-  const out = []; (function walk(o) { if (!o) return; if (Array.isArray(o)) return o.forEach(walk); if (typeof o === 'object') { if (typeof o.text === 'string' && (o.type === 'text' || o.type === 'output_text' || o.type === undefined)) out.push(o.text); Object.keys(o).forEach(k => { if (typeof o[k] === 'object') walk(o[k]); }); } })(j && (j.outputs || j.output || j.steps || j.content));
-  return out.join('\n');
-}
-async function gemCall(input, schema) {
-  if (!GEM.key) throw new Error('API key belum diisi.');
-  const body = { model: GEM.model, input };
-  if (schema) { body.response_format = { type: 'text', mime_type: 'application/json', schema }; body.generation_config = { thinking_level: 'minimal' }; }
-  let wait = 6000;
-  for (let t = 0; t < 4; t++) {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEM.key }, body: JSON.stringify(body) });
-    if (r.status === 429 || r.status === 503) { if (t === 3) throw new Error('Kuota/antrian Gemini penuh (HTTP ' + r.status + '). Coba lagi nanti.'); await new Promise(res => setTimeout(res, wait)); wait *= 2.5; continue; }
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
-    const txt = gemText(j); if (!txt) throw new Error('Balasan kosong dari model.');
-    return txt;
+  if (!paddleWeb) {
+    log('Memuat PaddleOCR di browser (pertama kali agak lama)...');
+    paddleWeb = import('https://esm.sh/@paddleocr/paddleocr-js@0.4.2?deps=onnxruntime-web@1.22.0')
+      .then(m => m.PaddleOCR.create({ lang: 'en', ocrVersion: 'PP-OCRv5', ortOptions: { backend: 'wasm', wasmPaths: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/', numThreads: 1 } }))
+      .catch(e => { paddleWeb = null; throw new Error('PaddleOCR browser gagal dimuat: ' + e.message); });
   }
+  const ocr = await paddleWeb;
+  return async img => {
+    const [res] = await ocr.predict(img);
+    return res.items.map(it => {
+      const xs = it.poly.map(p => Array.isArray(p) ? p[0] : p.x), ys = it.poly.map(p => Array.isArray(p) ? p[1] : p.y);
+      const y0 = Math.min(...ys), y1 = Math.max(...ys);
+      return { s: it.text, x0: Math.min(...xs), x1: Math.max(...xs), cy: (y0 + y1) / 2, h: y1 - y0 };
+    });
+  };
 }
-async function gemReadPage(cv) {
-  const b64 = cv.toDataURL('image/jpeg', 0.88).split(',')[1];
-  const txt = await gemCall([{ type: 'text', text: GEM_PROMPT }, { type: 'image', data: b64, mime_type: 'image/jpeg' }], GEM_SCHEMA);
-  const g = JSON.parse(txt.replace(/^```json|```$/g, '').trim());
-  if (g.page_type !== 'form') return { type: g.page_type === 'receipt' ? 'receipt' : 'other', form: null };
-  const f = { nomor_sppd: g.nomor_sppd || '', nama: g.nama || '', tempat_berangkat: g.tempat_berangkat || '', tempat_tujuan: g.tempat_tujuan || '', tgl_berangkat: parseDate(g.tgl_berangkat) || '', tgl_kembali: parseDate(g.tgl_kembali) || '', maksud: g.maksud || '',
-    konsumsi: +g.konsumsi || 0, cuci_pakaian: +g.cuci_pakaian || 0, transport_lokal: +g.transport_lokal || 0, jumlah_a: +g.jumlah_a || 0, tiket_pergi: 0, tiket_pulang: 0, penginapan: 0, jumlah_b: +g.jumlah_b || 0, total: +g.total || 0 };
-  const tk = (g.tiket_items || []).map(Number).filter(x => x > 0), pn = (g.penginapan_items || []).map(Number).filter(x => x > 0);
-  const sum = a => a.reduce((x, y) => x + y, 0);
-  resolveMoney(f, (tk.length || pn.length) ? { hasBlock: true, sum: sum(tk) + sum(pn), tickets: tk } : { hasBlock: false, sum: 0, tickets: [] });
-  f._alt = []; f._note = (f._note ? f._note + ' ' : '') + 'Dibaca oleh AI Gemini dari gambar halaman; periksa angkanya.';
-  return { type: 'form', form: f };
-}
-
 async function readPdf(item, onStep) {
   if (!window.pdfjsLib) throw new Error('Pustaka pdf.js gagal dimuat (cek koneksi internet).');
+  const ocrPageWords = await ocrReader();
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await item.file.arrayBuffer()) }).promise;
   const total = pdf.numPages;
-  if (total > MAX_PDF_PAGES) throw new Error(`${item.name}: ${total} halaman, melebihi batas ${MAX_PDF_PAGES} halaman per file. Pecah PDF menjadi beberapa file lalu upload ulang.`);
+  if (total > MAX_PDF_PAGES) throw new Error(`${item.name}: ${total} halaman, melebihi batas ${MAX_PDF_PAGES} halaman per file.`);
   const pages = [];
-  try {
-    for (let n = 1; n <= total; n++) {
-      const page = await pdf.getPage(n);
-      let lines = await textLines(page), via = 'teks';
-      if (lines.join('').replace(/\s/g, '').length < 40) {   // halaman scan: tidak ada lapisan teks
-        const v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(3, 1700 / v1.width) });
-        const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
-        const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-        await page.render({ canvasContext: ctx, viewport: vp }).promise;
-        let ai = null;
-        if (GEM.on && GEM.key) { try { onStep(n, total, 'AI-proses'); ai = await gemReadPage(cv); } catch (e) { onStep(n, total, 'AI-gagal:' + e.message); ai = null; } }
-        if (ai) { cv.width = cv.height = 0; pages.push({ pageNo: n, type: ai.type, via: 'AI', form: ai.form }); if (page.cleanup) page.cleanup(); onStep(n, total, 'AI'); continue; }
-        onStep(n, total, 'OCR');
-        lines = await ocrCanvas(cv); via = 'OCR'; cv.width = cv.height = 0;
-      }
-      const type = classify(lines);
-      pages.push({ pageNo: n, type, via, form: type === 'form' ? parseForm(lines) : null });
-      if (page.cleanup) page.cleanup();
-      onStep(n, total, via);
-    }
-  } finally { if (ocrWorker) { try { await ocrWorker.terminate(); } catch (e) {} ocrWorker = null; } }
+  for (let n = 1; n <= total; n++) {
+    const page = await pdf.getPage(n);
+    const img = await pageJpeg(page, 0.92);
+    const words = await ocrPageWords(img, n);
+    const lines = layoutLines(words), type = classify(lines);
+    pages.push({ pageNo: n, type, via: 'PaddleOCR', form: type === 'form' ? parseForm(lines) : null });
+    page.cleanup(); onStep(n, total, 'PaddleOCR');
+  }
   return pages;
 }
 
@@ -4551,20 +4579,22 @@ async function convertSppd(items) {
   for (const it of items) {
     log(`SPPD: membaca ${it.name} di browser...`);
     let lastLog = 0;
-    const pages = await readPdf(it, (n, t, via) => { if (/^AI-gagal/.test(via)) { log(`  halaman ${n}/${t}: Gemini gagal (${via.slice(9)}), dipakai OCR biasa.`, 'w'); return; } if (via === 'AI' || via === 'OCR' || n === t || n - lastLog >= 10) { log(`  halaman ${n}/${t}${via === 'OCR' ? ' (OCR halaman scan, agak lama)' : via === 'AI' ? ' (dibaca AI Gemini)' : ''}`); lastLog = n; } });
+    const pages = await readPdf(it, (n, t, via) => { if (via === 'OCR' || n === t || n - lastLog >= 10) { log(`  halaman ${n}/${t}${via === 'OCR' ? ' (OCR halaman scan, agak lama)' : via === 'AI' ? ' (dibaca AI Gemini)' : ''}`); lastLog = n; } });
     const f = pages.filter(p => p.type === 'form').length, r = pages.filter(p => p.type === 'receipt').length;
     log(`  terbaca: ${f} formulir, ${r} halaman bukti`, 'o');
     if (!f) note('w', `<b>${esc(it.name)}</b>: tidak ada halaman formulir terdeteksi.`);
-    let cur = null;
+    let cur = null, awal = [];
     pages.forEach(p => {
-      if (p.type === 'form') { cur = { unit: it.unit, file: it.name, id: it.id, pageNo: p.pageNo, form: p.form, bukti: 0, use: true }; rows.push(cur); }
-      else if (p.type === 'receipt' && cur) cur.bukti++;
+      if (p.type === 'form') { cur = { unit: it.unit, file: it.name, src: it.file, id: it.id, pageNo: p.pageNo, form: p.form, bukti: 0, use: true, pages: awal.concat(p.pageNo) }; awal = []; rows.push(cur); }
+      else if (cur) { cur.pages.push(p.pageNo); if (p.type === 'receipt') cur.bukti++; }
+      else awal.push(p.pageNo);
     });
   }
   if (!rows.length) throw new Error('Tidak ada formulir SPPD yang terdeteksi dari berkas ini.');
   canonNames(rows);
   log('SPPD: menunggu pemeriksaan data di layar...', 'w');
   const edited = await reviewRows(rows);
+  queueFoto(edited.filter(r => r.use));
   const perUnit = new Map();
   edited.filter(r => r.use).forEach(r => {
     if (!perUnit.has(r.unit)) perUnit.set(r.unit, []);
@@ -4600,11 +4630,11 @@ async function convertSppd(items) {
     const mergedUnits = Array.from(cur.keys()).sort(unitSort).map(n => ({ name: n, trips: cur.get(n).slice().sort((a, b) => (ymdTs(a.start) - ymdTs(b.start)) || (ymdTs(a.end) - ymdTs(b.end))) })).filter(u => u.trips.length);
     log(`SPPD: menyusun Excel rekap ${plabel} (${oldCount + added.length} perjalanan${oldCount ? ', ' + added.length + ' baru' : ''})...`);
     const out = await LT.sppd.build({ units: mergedUnits, tpl: LT.xl.b64ToU8(TPL.sppd), bulan: m, tahun: y });
-    log('SPPD: menyimpan ke Drive: ' + name);
+    log('SPPD: siap disimpan: ' + name);
     const sm = { n: out.trips, lump: out.lump, reim: out.pen + out.ang, rp: out.total, units: mergedUnits.map(u => [u.name, u.trips.length, u.trips.reduce((a, t) => a + t.lump, 0), u.trips.reduce((a, t) => a + t.pen + t.ang, 0)]) };
     const info = await saveResult('SPPD', name, out.bytes, null, sm);
     const how = ex ? `${added.length} perjalanan baru digabung ke file ${plabel} yang sudah ada` : `file ${plabel} baru dibuat`;
-    const d = addResult(info, `${plabel}: ${how}. Total ${out.trips} perjalanan, ${rp(out.total)} (lumpsum ${rp(out.lump)}, penginapan ${rp(out.pen)}, angkutan ${rp(out.ang)}). Disimpan di folder SPPD.`); made++;
+    const d = addResult(info, `${plabel}: ${how}. Total ${out.trips} perjalanan, ${rp(out.total)} (lumpsum ${rp(out.lump)}, penginapan ${rp(out.pen)}, angkutan ${rp(out.ang)}). Belum disimpan; tujuan folder SPPD.`); made++;
     if (out.komentar) note('w', `<b>${plabel}: ${out.komentar} catatan (komentar sel)</b> ada pada rekap: penggabungan surat dan koreksi tanggal. Periksa sel yang bertanda komentar sebelum dipakai.`);
     const rowsHtml = added.map(({ unit, t }) => `<tr><td>${esc(unit)}</td><td>${esc(t.names.join(', '))}</td><td>${esc(t.tanggal)}</td><td class="n">${rp(t.lump)}</td><td class="n">${rp(t.pen)}</td><td class="n">${rp(t.ang)}</td><td>${t.notes.date.length + t.notes.pen.length + t.notes.ang.length ? '&#9888;' : ''}</td></tr>`);
     d.insertAdjacentHTML('beforeend', `<details><summary>Lihat perjalanan yang ditambahkan (${added.length})</summary><table class="t"><thead><tr><th>Unit</th><th>Tim</th><th>Tanggal</th><th>Lumpsum</th><th>Penginapan</th><th>Angkutan</th><th></th></tr></thead><tbody>${rowsHtml.join('')}</tbody></table></details>`);
@@ -4857,7 +4887,7 @@ async function convertGaji(items) {
   const info = await saveResult('GAJI', name, bytes, 'application/pdf', { pages: totalPages, found: foundAny.size, total: all.length });
   const missing = all.filter(c => !foundAny.has(c.key) && (!c.bank ? checked.size > 0 : checked.has(c.bank)));
   const skipped = all.filter(c => c.bank && !checked.has(c.bank));
-  const d = addResult(info, `${totalPages} halaman, ${foundAny.size} dari ${all.length} tenaga kerja ditemukan. Disimpan di folder Gaji.`);
+  const d = addResult(info, `${totalPages} halaman, ${foundAny.size} dari ${all.length} tenaga kerja ditemukan. Belum disimpan; tujuan folder Gaji.`);
   d.insertAdjacentHTML('beforeend', `<details><summary>Lihat ringkasan per bank</summary><table class="t"><thead><tr><th>Bank</th><th>Halaman PDF</th><th>Halaman scan diambil</th><th>Halaman rincian diambil</th><th>Nama ditemukan</th></tr></thead><tbody>${sumRows.map(r => `<tr><td>${esc(r[0])}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}</td><td class="n">${r[4]}</td></tr>`).join('')}</tbody></table></details>`);
   if (missing.length) note('w', `<b>${missing.length} tenaga kerja tidak ditemukan di PDF yang diupload:</b> ${esc(missing.map(c => c.name + (c.bank ? ' (' + c.bank + ')' : '')).join('; '))}. Periksa bank atau nomor rekening di database.`);
   if (skipped.length) { const bl = uniq(skipped.map(c => c.bank)); note('w', `<b>Bank belum diupload:</b> ${esc(bl.map(bankName).join(', '))}. ${skipped.length} tenaga kerja pada bank tersebut belum diperiksa.`); }
@@ -4866,8 +4896,18 @@ async function convertGaji(items) {
 }
 
 /* ---------- tombol konversi ---------- */
+$('btnSave').onclick = saveAll;
+$('dlXls').onclick = () => { S.dl.fmt = 'xls'; renderDl(); };
+$('dlPdf').onclick = () => { S.dl.fmt = 'pdf'; renderDl(); };
+const pdfKey = 'lt_pdf_api';
+if (location.port === '8765') $('srv').value = location.origin;
+$('pdfApi').value = store.get(pdfKey) || 'https://script.google.com/macros/s/AKfycby43AaDrhSM80SgUtp2CJt2ZV_Fbg8ct7xRnZYlpnbrxVrDztQtEutIcqPLbF9K69sDgg/exec';
+$('pdfApi').onchange = () => { try { localStorage.setItem(pdfKey, $('pdfApi').value.trim()); } catch (e) {} };
 $('btnConvert').onclick = async () => {
-  if (S.busy) return; S.busy = true; $('loaderTxt').textContent = 'Menyiapkan proses...'; $('notes').innerHTML = ''; $('log').innerHTML = ''; render();
+  if (S.busy) return;
+  if (PENDING.length && !confirm('Hasil sebelumnya belum disimpan dan akan dibuang. Lanjutkan?')) return;
+  PENDING.length = 0; $('results').innerHTML = ''; $('btnSave').classList.add('hide');
+  S.busy = true; $('loaderTxt').textContent = 'Menyiapkan proses...'; $('notes').innerHTML = ''; $('log').innerHTML = ''; render();
   const jobs = KINDS.map(k => [k, S.files[k].filter(f => f.status === 'done')]).filter(j => j[1].length);
   let failed = 0;
   for (const [kind, items] of jobs) {
@@ -4881,7 +4921,8 @@ $('btnConvert').onclick = async () => {
       log(`${kind}: file sementara terhapus.`, 'o');
     } catch (e) { failed++; log(`${kind}: GAGAL - ${e.message}`, 'e'); note('e', `<b>${kind} gagal dikonversi.</b> ${esc(e.message)}<br>File upload tetap tersimpan sementara sehingga bisa dicoba lagi.`); }
   }
-  if (!failed) note('o', 'File Berhasil diKonversi');
+  if (!failed) note('o', 'File Berhasil diKonversi. Periksa hasilnya, lalu tekan "Simpan Data".');
+  $('btnSave').classList.toggle('hide', !PENDING.length);
   S.dl.loaded = false; if (S.tab === 'dl') loadFiles();
   S.busy = false; render();
 };
@@ -4909,6 +4950,44 @@ async function loadFiles() {
   catch (e) { D.loaded = false; D.err = e.message + (/tidak dikenal|not a function|is not defined/i.test(e.message) ? ' Pastikan Code.gs versi terbaru sudah di-deploy (New version).' : ''); }
   D.loading = false; renderDl(); renderMon();
 }
+const PDF_UNITS = ['UP2D Suluttenggo', 'UL Palu & Luwuk', 'UL Gorontalo'];
+let pdfTurn = 0;
+async function renderPdfUnits(y, m, list, hint) {
+  const turn = ++pdfTurn;
+  hint.textContent = 'Memeriksa foto SPPD di database...';
+  let found;
+  try { found = await pdfGs('sppdUnits', String(y), m); }
+  catch (e) { if (turn === pdfTurn) hint.textContent = e.message; return; }
+  if (turn !== pdfTurn || S.dl.fmt !== 'pdf') return;
+  list.innerHTML = '';
+  hint.textContent = `PDF dibuat dari foto di database, periode ${MONTHS[m - 1]} ${y}.`;
+  [...new Set([...PDF_UNITS, ...Object.keys(found)])].forEach(unit => {
+    const n = found[unit] || 0, d = document.createElement('div'); d.className = 'res';
+    d.innerHTML = `<div class="top"><div class="info"><div class="nm">${esc(unit)}</div><div class="m">${n ? n + ' surat' : 'Belum ada data'}</div></div><button type="button" class="btn ghost" ${n ? '' : 'disabled'}>Unduh PDF</button></div>`;
+    const b = d.querySelector('button'), info = d.querySelector('.m');
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await buildPdf(y, m, unit, t => { info.textContent = t; }); info.textContent = 'Unduhan dimulai.'; }
+      catch (e) { info.textContent = 'Gagal: ' + e.message; }
+      b.disabled = false;
+    };
+    list.appendChild(d);
+  });
+}
+async function buildPdf(y, m, unit, say) {
+  say('Menyusun daftar foto...');
+  if (!window.PDFLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js');
+  const ids = await pdfGs('sppdPhotos', String(y), m, unit), doc = await PDFLib.PDFDocument.create();
+  for (let i = 0; i < ids.length; i += 4) {   // 4 foto sekaligus, urutan tetap
+    say(`Mengambil foto ${Math.min(i + 4, ids.length)}/${ids.length}...`);
+    const got = await Promise.all(ids.slice(i, i + 4).map(id => pdfGs('sppdPhoto', id)));
+    for (const b64 of got) {
+      const img = await doc.embedJpg(LT.xl.b64ToU8(b64)), w = 595.28, h = w * img.height / img.width;
+      doc.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
+    }
+  }
+  downloadBytes(`SPPD_${MONTHS[m - 1]}_${y}_${slug(unit)}.pdf`, await doc.save(), 'application/pdf');
+}
 function renderDl() {
   const D = S.dl, cur = { y: $('dlTahun').value, m: $('dlBulan').value, k: $('dlJenis').value };
   const years = Array.from(new Set(D.files.map(f => f.year))).sort((a, b) => b - a);
@@ -4929,7 +5008,10 @@ function renderDl() {
   cnt.classList.toggle('hide', !D.loaded); cnt.textContent = D.files.length + ' berkas di database';
   $('dlRefresh').disabled = D.loading;
   list.innerHTML = '';
+  $('dlFmt').classList.toggle('hide', k !== 'SPPD');
+  $('dlXls').setAttribute('aria-pressed', String(D.fmt !== 'pdf')); $('dlPdf').setAttribute('aria-pressed', String(D.fmt === 'pdf'));
   if (D.loading) { hint.textContent = 'Memuat daftar berkas dari Drive...'; return; }
+  if (k === 'SPPD' && D.fmt === 'pdf') { renderPdfUnits(+y, +m, list, hint); return; }
   if (D.err) { hint.innerHTML = `<span class="chip err">${esc(D.err)}</span>`; return; }
   if (!D.files.length) { hint.textContent = 'Belum ada berkas hasil konversi di database. Lakukan konversi dulu di menu Konversi.'; return; }
   if (!k) { hint.textContent = 'Pilih Tahun, lalu Bulan, lalu Jenis Berkas untuk menampilkan berkas yang bisa diunduh.'; return; }

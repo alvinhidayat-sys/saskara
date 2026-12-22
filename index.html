@@ -909,6 +909,20 @@ body>header img.logo:not(.logo-l){height:clamp(22px,3.3vw,40px);max-width:30vw}
       <option value="GAJI">Hak Normatif: Bukti Bayar Gaji Tenaga Kerja (.pdf)</option>
     </select>
     <div class="hint" id="lt-periodHint"></div>
+    <div id="lt-gemPanel" class="hide" style="margin-top:10px;padding:12px;border:1px solid #cfe0f1;border-radius:10px;background:#f6faff">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="lt-gemOn"> Pakai AI Gemini untuk halaman scan / foto (lebih akurat dari OCR biasa)</label>
+      <div id="lt-gemBox" class="hide" style="margin-top:8px">
+        <label for="lt-gemKey" style="font-size:12px">API key Gemini (hanya disimpan di browser ini, tidak ikut ke GitHub)</label>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <input type="password" id="lt-gemKey" autocomplete="off" placeholder="tempel API key di sini" style="flex:1;min-width:220px">
+          <button class="btn ghost" id="lt-gemShow" type="button">Lihat</button>
+          <button class="btn ghost" id="lt-gemTest" type="button">Uji koneksi</button>
+        </div>
+        <label for="lt-gemModel" style="font-size:12px;margin-top:6px;display:block">Model</label>
+        <input type="text" id="lt-gemModel" value="gemini-4-hydrogen" style="max-width:260px">
+        <div class="hint" id="lt-gemStatus" style="display:block">Halaman scan dikirim ke Google sebagai gambar. Tutup nomor rekening bila perlu. Hasil tetap diperiksa di layar koreksi.</div>
+      </div>
+    </div>
     <div class="status" id="lt-cfgStatus"></div>
     <div id="lt-gajiPanel" class="hide">
       <div class="gtools">
@@ -3965,6 +3979,7 @@ function render() {
   $('dropTitle').textContent = S.menu === 'BBM' ? 'Seret file Data Transaksi BBM ke sini (maks. ' + MAX_BBM + ' file)' : 'Seret file PDF SPPD ke sini';
   $('dropSub').textContent = S.menu === 'BBM' ? 'format .xlsx (boleh beberapa file, maksimal ' + MAX_BBM + '), atau klik untuk memilih' : 'format .pdf (boleh beberapa file), atau klik untuk memilih';
   $('optDupWrap').classList.toggle('hide', S.menu !== 'BBM');
+  $('gemPanel').classList.toggle('hide', S.menu !== 'SPPD'); gemSync();
   $('periodHint').textContent = G_
     ? 'Periode (bulan dan tahun) dibaca otomatis dari isi PDF bukti bayar. Penggabungan antar periode hanya berlaku untuk BBM dan SPPD.'
     : 'Periode tagihan (bulan dan tahun) dibaca otomatis dari isi berkas' + (S.menu === 'BBM' ? ' (tanggal transaksi)' : ' (tanggal berangkat)') + '. Bila satu berkas memuat beberapa bulan, data dipisah per bulan. Bulan yang filenya sudah ada di database otomatis digabung ke file tersebut; bulan yang belum ada dibuat sebagai file baru.';
@@ -4362,6 +4377,71 @@ function canonNames(rows) {
   });
 }
 
+/* ---------- Gemini (opsional): baca halaman scan SPPD sebagai gambar. Kunci hanya di localStorage browser ---------- */
+const GEM = { get on() { try { return localStorage.getItem('lt_gem_on') === '1'; } catch (e) { return false; } }, get key() { try { return (localStorage.getItem('lt_gem_key') || '').trim(); } catch (e) { return ''; } }, get model() { try { return (localStorage.getItem('lt_gem_model') || 'gemini-4-hydrogen').trim(); } catch (e) { return 'gemini-4-hydrogen'; } } };
+const gemSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+function gemSync() {
+  const on = $('gemOn'); if (!on) return;
+  on.checked = GEM.on; $('gemBox').classList.toggle('hide', !GEM.on);
+  if (document.activeElement !== $('gemKey')) $('gemKey').value = GEM.key;
+  $('gemModel').value = GEM.model;
+}
+document.addEventListener('change', e => { if (e.target && e.target.id === 'lt-gemOn') { gemSet('lt_gem_on', e.target.checked ? '1' : '0'); gemSync(); } if (e.target && e.target.id === 'lt-gemModel') gemSet('lt_gem_model', e.target.value.trim()); });
+document.addEventListener('input', e => { if (e.target && e.target.id === 'lt-gemKey') gemSet('lt_gem_key', e.target.value.trim()); });
+document.addEventListener('click', async e => {
+  const id = e.target && e.target.id;
+  if (id === 'lt-gemShow') { const k = $('gemKey'); k.type = k.type === 'password' ? 'text' : 'password'; e.target.textContent = k.type === 'password' ? 'Lihat' : 'Sembunyikan'; }
+  if (id === 'lt-gemTest') {
+    const st = $('gemStatus'); st.textContent = 'Menguji koneksi...';
+    try { const r = await gemCall([{ type: 'text', text: 'Balas hanya dengan kata: OK' }], null); st.textContent = 'Terhubung. Balasan model: ' + String(r).slice(0, 40); }
+    catch (err) { st.textContent = 'Gagal: ' + err.message; }
+  }
+});
+const GEM_SCHEMA = { type: 'object', properties: {
+  page_type: { type: 'string', enum: ['form', 'receipt', 'other'] },
+  nomor_sppd: { type: 'string' }, nama: { type: 'string' }, tempat_berangkat: { type: 'string' }, tempat_tujuan: { type: 'string' },
+  tgl_berangkat: { type: 'string' }, tgl_kembali: { type: 'string' }, maksud: { type: 'string' },
+  konsumsi: { type: 'integer' }, cuci_pakaian: { type: 'integer' }, transport_lokal: { type: 'integer' }, jumlah_a: { type: 'integer' },
+  jumlah_b: { type: 'integer' }, total: { type: 'integer' },
+  tiket_items: { type: 'array', items: { type: 'integer' } }, penginapan_items: { type: 'array', items: { type: 'integer' } } },
+  required: ['page_type'] };
+const GEM_PROMPT = 'Halaman ini dari berkas perjalanan dinas PLN Nusa Daya. Tentukan page_type: "form" bila ini formulir "LAPORAN PERJALANAN DINAS & PERMOHONAN RESTITUSI", "receipt" bila kwitansi/invoice/tiket/bukti bayar, selain itu "other". ' +
+  'Bila form, isi semua field persis seperti tertulis. Tanggal format YYYY-MM-DD. Semua nominal rupiah sebagai bilangan bulat tanpa titik. Kosongkan string atau isi 0 bila tidak ada. ' +
+  'tiket_items = nominal tiap baris pada "Tiket Pesawat/Darat/Laut" (Tiket Pergi, Tiket Pulang, dan baris tiket lain) yang lebih dari 0. penginapan_items = nominal tiap baris pada "Penginapan" yang lebih dari 0. ' +
+  'konsumsi, cuci_pakaian, transport_lokal dari bagian Lumpsum. jumlah_a, jumlah_b, total seperti yang tercetak. Jangan menebak: bila tidak terbaca beri 0 atau string kosong.';
+function gemText(j) {
+  if (j && typeof j.output_text === 'string') return j.output_text;
+  const out = []; (function walk(o) { if (!o) return; if (Array.isArray(o)) return o.forEach(walk); if (typeof o === 'object') { if (typeof o.text === 'string' && (o.type === 'text' || o.type === 'output_text' || o.type === undefined)) out.push(o.text); Object.keys(o).forEach(k => { if (typeof o[k] === 'object') walk(o[k]); }); } })(j && (j.outputs || j.output || j.steps || j.content));
+  return out.join('\n');
+}
+async function gemCall(input, schema) {
+  if (!GEM.key) throw new Error('API key belum diisi.');
+  const body = { model: GEM.model, input };
+  if (schema) { body.response_format = { type: 'text', mime_type: 'application/json', schema }; body.generation_config = { thinking_level: 'minimal' }; }
+  let wait = 6000;
+  for (let t = 0; t < 4; t++) {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEM.key }, body: JSON.stringify(body) });
+    if (r.status === 429 || r.status === 503) { if (t === 3) throw new Error('Kuota/antrian Gemini penuh (HTTP ' + r.status + '). Coba lagi nanti.'); await new Promise(res => setTimeout(res, wait)); wait *= 2.5; continue; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+    const txt = gemText(j); if (!txt) throw new Error('Balasan kosong dari model.');
+    return txt;
+  }
+}
+async function gemReadPage(cv) {
+  const b64 = cv.toDataURL('image/jpeg', 0.88).split(',')[1];
+  const txt = await gemCall([{ type: 'text', text: GEM_PROMPT }, { type: 'image', data: b64, mime_type: 'image/jpeg' }], GEM_SCHEMA);
+  const g = JSON.parse(txt.replace(/^```json|```$/g, '').trim());
+  if (g.page_type !== 'form') return { type: g.page_type === 'receipt' ? 'receipt' : 'other', form: null };
+  const f = { nomor_sppd: g.nomor_sppd || '', nama: g.nama || '', tempat_berangkat: g.tempat_berangkat || '', tempat_tujuan: g.tempat_tujuan || '', tgl_berangkat: parseDate(g.tgl_berangkat) || '', tgl_kembali: parseDate(g.tgl_kembali) || '', maksud: g.maksud || '',
+    konsumsi: +g.konsumsi || 0, cuci_pakaian: +g.cuci_pakaian || 0, transport_lokal: +g.transport_lokal || 0, jumlah_a: +g.jumlah_a || 0, tiket_pergi: 0, tiket_pulang: 0, penginapan: 0, jumlah_b: +g.jumlah_b || 0, total: +g.total || 0 };
+  const tk = (g.tiket_items || []).map(Number).filter(x => x > 0), pn = (g.penginapan_items || []).map(Number).filter(x => x > 0);
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  resolveMoney(f, (tk.length || pn.length) ? { hasBlock: true, sum: sum(tk) + sum(pn), tickets: tk } : { hasBlock: false, sum: 0, tickets: [] });
+  f._alt = []; f._note = (f._note ? f._note + ' ' : '') + 'Dibaca oleh AI Gemini dari gambar halaman; periksa angkanya.';
+  return { type: 'form', form: f };
+}
+
 async function readPdf(item, onStep) {
   if (!window.pdfjsLib) throw new Error('Pustaka pdf.js gagal dimuat (cek koneksi internet).');
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
@@ -4378,6 +4458,9 @@ async function readPdf(item, onStep) {
         const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
         const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        let ai = null;
+        if (GEM.on && GEM.key) { try { onStep(n, total, 'AI-proses'); ai = await gemReadPage(cv); } catch (e) { onStep(n, total, 'AI-gagal:' + e.message); ai = null; } }
+        if (ai) { cv.width = cv.height = 0; pages.push({ pageNo: n, type: ai.type, via: 'AI', form: ai.form }); if (page.cleanup) page.cleanup(); onStep(n, total, 'AI'); continue; }
         onStep(n, total, 'OCR');
         lines = await ocrCanvas(cv); via = 'OCR'; cv.width = cv.height = 0;
       }
@@ -4468,7 +4551,7 @@ async function convertSppd(items) {
   for (const it of items) {
     log(`SPPD: membaca ${it.name} di browser...`);
     let lastLog = 0;
-    const pages = await readPdf(it, (n, t, via) => { if (via === 'OCR' || n === t || n - lastLog >= 10) { log(`  halaman ${n}/${t}${via === 'OCR' ? ' (OCR halaman scan, agak lama)' : ''}`); lastLog = n; } });
+    const pages = await readPdf(it, (n, t, via) => { if (/^AI-gagal/.test(via)) { log(`  halaman ${n}/${t}: Gemini gagal (${via.slice(9)}), dipakai OCR biasa.`, 'w'); return; } if (via === 'AI' || via === 'OCR' || n === t || n - lastLog >= 10) { log(`  halaman ${n}/${t}${via === 'OCR' ? ' (OCR halaman scan, agak lama)' : via === 'AI' ? ' (dibaca AI Gemini)' : ''}`); lastLog = n; } });
     const f = pages.filter(p => p.type === 'form').length, r = pages.filter(p => p.type === 'receipt').length;
     log(`  terbaca: ${f} formulir, ${r} halaman bukti`, 'o');
     if (!f) note('w', `<b>${esc(it.name)}</b>: tidak ada halaman formulir terdeteksi.`);

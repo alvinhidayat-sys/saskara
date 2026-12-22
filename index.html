@@ -4445,22 +4445,45 @@ function layoutLines(words) {
   }).filter(Boolean);
 }
 /* PaddleOCR dijalankan langsung di browser (PaddleOCR.js), tanpa server */
-let paddleWeb = null;
-async function ocrReader() {
-  if (!paddleWeb) {
-    log('Memuat PaddleOCR di browser (pertama kali agak lama)...');
-    paddleWeb = import('https://esm.sh/@paddleocr/paddleocr-js@0.4.2?deps=onnxruntime-web@1.22.0')
-      .then(m => m.PaddleOCR.create({ lang: 'en', ocrVersion: 'PP-OCRv5', ortOptions: { backend: 'wasm', wasmPaths: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/', numThreads: 1 } }))
-      .catch(e => { paddleWeb = null; throw new Error('PaddleOCR browser gagal dimuat: ' + e.message); });
+const OCR_TINY = { textDetectionModelName: 'PP-OCRv6_tiny_det', textRecognitionModelName: 'PP-OCRv6_tiny_rec' };
+const OCR_V5 = { lang: 'en', ocrVersion: 'PP-OCRv5' };
+const paddleCache = new Map();
+async function paddleReader(model) {
+  if (!paddleCache.has(model)) {
+    log(`Memuat PaddleOCR ${model === OCR_TINY ? 'PP-OCRv6 tiny' : 'PP-OCRv5'} di browser (pertama kali agak lama)...`);
+    paddleCache.set(model, import('https://esm.sh/@paddleocr/paddleocr-js@0.4.2?deps=onnxruntime-web@1.22.0')
+      .then(m => m.PaddleOCR.create(Object.assign({ ortOptions: { backend: 'wasm', wasmPaths: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/', numThreads: 1 } }, model)))
+      .catch(e => { paddleCache.delete(model); throw new Error('PaddleOCR browser gagal dimuat: ' + e.message); }));
   }
-  const ocr = await paddleWeb;
+  const ocr = await paddleCache.get(model);
   return async img => {
     const [res] = await ocr.predict(img);
-    return res.items.map(it => {
+    const words = res.items.map(it => {
       const xs = it.poly.map(p => Array.isArray(p) ? p[0] : p.x), ys = it.poly.map(p => Array.isArray(p) ? p[1] : p.y);
       const y0 = Math.min(...ys), y1 = Math.max(...ys);
       return { s: it.text, x0: Math.min(...xs), x1: Math.max(...xs), cy: (y0 + y1) / 2, h: y1 - y0 };
     });
+    words.conf = res.items.length ? 100 * res.items.reduce((a, it) => a + (it.score || 0), 0) / res.items.length : 0;
+    return words;
+  };
+}
+/* Metode 1: PP-OCRv6 tiny (cepat). Metode 2: PP-OCRv5, hanya untuk halaman yang hasil bacanya belum lengkap. */
+function bacaLengkap(r) {
+  if (r.conf < 75) return false;
+  const lines = layoutLines(r), type = classify(lines);
+  if (type === 'receipt') return true;
+  if (type !== 'form') return false;
+  const f = parseForm(lines);
+  return !!(f.nomor_sppd && f.nama && f.tgl_berangkat && f.tgl_kembali) && !f._note && !formWarn(f).length;
+}
+async function ocrReader() {
+  let tiny = null, v5 = null;
+  return async (img, n) => {
+    try { if (!tiny) tiny = await paddleReader(OCR_TINY); const r = await tiny(img, n); if (bacaLengkap(r)) return r; }
+    catch (e) { log('  PP-OCRv6 tiny gagal: ' + e.message, 'w'); }
+    log(`  halaman/foto ${n}: diulang dengan PP-OCRv5...`);
+    if (!v5) v5 = await paddleReader(OCR_V5);
+    return v5(img, n);
   };
 }
 async function readPdf(item, onStep) {
@@ -4476,8 +4499,8 @@ async function readPdf(item, onStep) {
     const img = await pageJpeg(page, 0.92);
     const words = await ocrPageWords(img, n);
     const lines = layoutLines(words), type = classify(lines);
-    pages.push({ pageNo: n, type, via: 'PaddleOCR', form: type === 'form' ? parseForm(lines) : null });
-    page.cleanup(); onStep(n, total, 'PaddleOCR');
+    pages.push({ pageNo: n, type, via: 'OCR', form: type === 'form' ? parseForm(lines) : null });
+    page.cleanup(); onStep(n, total, '');
   }
   return pages;
 }

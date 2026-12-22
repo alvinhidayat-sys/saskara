@@ -421,6 +421,9 @@ body.lt-noscroll{overflow:hidden}
 :is(#lt-app,#rp-app,#ft-app) .navwrap .tabs.card{box-shadow:0 6px 16px rgba(10,84,145,.10)}
 :is(#lt-app,#rp-app,#ft-app) .loader{margin-top:14px;background:var(--peach);border-radius:28px;padding:12px 16px 16px;text-align:center}
 :is(#lt-app,#rp-app,#ft-app) .loader .lsvg{width:min(250px,72%);height:auto;display:block;margin:0 auto}
+:is(#lt-app,#rp-app,#ft-app) .lspin{width:44px;height:44px;margin:4px auto 12px;border:5px solid rgba(0,0,0,.12);border-top-color:var(--pri);border-radius:50%;animation:ltspin .9s linear infinite;will-change:transform}
+@keyframes ltspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){:is(#lt-app,#rp-app,#ft-app) .lspin{animation:none}}
 :is(#lt-app,#rp-app,#ft-app) .lbar{background:var(--pri);color:#fff;border-radius:16px;padding:10px 16px;box-shadow:3px 4px 0 var(--shadow);text-align:left;margin-top:4px}
 :is(#lt-app,#rp-app,#ft-app) .lbar b{display:block;font-size:.95rem}
 :is(#lt-app,#rp-app,#ft-app) .lbar span{display:block;font-size:.8rem;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -909,12 +912,6 @@ body>header img.logo:not(.logo-l){height:clamp(22px,3.3vw,40px);max-width:30vw}
       <option value="GAJI">Hak Normatif: Bukti Bayar Gaji Tenaga Kerja (.pdf)</option>
     </select>
     <div class="hint" id="lt-periodHint"></div>
-    <div id="lt-enginePanel" class="hide" style="margin-top:10px">
-      <label for="lt-srv">Server PaddleOCR (opsional; kosongkan agar dibaca di browser)</label>
-      <input type="text" id="lt-srv" placeholder="http://localhost:8765">
-      <label for="lt-pdfApi">URL Web App penyimpanan foto SPPD (SppdFoto.gs, berakhiran /exec)</label>
-      <input type="text" id="lt-pdfApi" placeholder="https://script.google.com/macros/s/.../exec">
-    </div>
     <div class="status" id="lt-cfgStatus"></div>
     <div id="lt-gajiPanel" class="hide">
       <div class="gtools">
@@ -940,12 +937,7 @@ body>header img.logo:not(.logo-l){height:clamp(22px,3.3vw,40px);max-width:30vw}
     <h2 id="lt-h3"><span class="num">2</span> Konversi</h2>
     <button class="btn big" id="lt-btnConvert" disabled>Konversi Ke Lampiran Tagihan</button>
     <div class="hint" id="lt-convHint">Upload minimal satu berkas dulu. Tombol aktif setelah upload berhasil.</div>
-    <div class="loader hide" id="lt-loader" role="status" aria-live="polite"><svg class="lsvg" viewBox="44 162 224 196" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><style> .lk0{fill:#FFFFFF;} .lk1{fill:#F2F5F9;} .lk2{fill:#4F8FC4;} .lk3{font-family:'Montserrat-Bold';} .lk4{font-size:8.95px;} .lk5{fill:#0A5491;} .lk6{font-size:13.0518px;} .lk7{font-family:'FontAwesome5FreeRegular';} .lk8{font-size:16.898px;} .lk9{font-size:9.4922px;} .lk10{font-family:'Montserrat-Regular';} .lk11{font-size:5.9326px;} .lk12{font-size:14.432px;} .lk13{font-size:9.7746px;} .lk14{fill:none;} .lk15{font-size:5.9666px;} .lk16{opacity:0.19;fill:#0A2F52;} .lk17{fill:#3A7CB8;} .lk18{fill:#7FB0DB;} .lk19{fill:#1B6BB0;} .lk20{opacity:0.19;} .lk21{fill:#0A2F52;} .lk22{opacity:0.19;fill:#0A2F52;} .lk23{font-size:10.4812px;} .lk24{fill:none;stroke:#FFFFFF;stroke-linecap:round;stroke-miterlimit:10;} .lk25{fill:#D3E0EE;} .lk26{opacity:0.19;fill:#0A2F52;} .lk27{fill:#FEFFFA;} .lk28{opacity:0.28;fill:#0A5491;} .lk29{fill:#0A3C66;} .lk30{fill:#A9C7E3;} .lk31{fill:#2F7FC1;} .lk32{fill:none;stroke:#FFFFFF;stroke-width:0.9313;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:10;} .lk33{opacity:0.13;fill:#0A2F52;} .lk34{fill:none;stroke:#D3E0EE;stroke-width:0.361;stroke-miterlimit:10;} </style>
-<g><g> <ellipse transform="matrix(0.7071 -0.7071 0.7071 0.7071 -136.3729 185.3618)" class="lk25" cx="155.6" cy="257.3" rx="80.7" ry="80.7"/> <g> <ellipse transform="matrix(0.9239 -0.3827 0.3827 0.9239 -70.6703 43.8307)" class="lk25" cx="74.8" cy="199.6" rx="10.7" ry="10.7"/> <path class="lk25" d="M71.2,229.8c0,3-2.5,5.5-5.5,5.5c-3,0-5.5-2.5-5.5-5.5c0-3,2.5-5.5,5.5-5.5 C68.8,224.3,71.2,226.8,71.2,229.8z"/> </g> </g> </g><g><g> <polygon class="lk26" points="127.7,235.9 110.9,209.7 110.9,209.7 108.8,206.4 76.6,227.1 80.5,233.1 80.5,233.1 95.5,256.5     "/> <g> <g> <rect x="79.9" y="213.6" transform="matrix(0.8422 -0.5392 0.5392 0.8422 -107.9194 89.5599)" class="lk27" width="38.3" height="31.1"/> <rect x="71.4" y="212.2" transform="matrix(0.8422 -0.5392 0.5392 0.8422 -102.0722 82.8468)" class="lk5" width="38.3" height="7.2"/> <path class="lk33" d="M104.7,202.4l3.9,6.1l-32.2,20.6L75,227l17.3-11.1c6.6-4.3,7.6-8,7.3-10.2L104.7,202.4z "/> </g> <g> <line class="lk34" x1="82.2" y1="231.3" x2="108" y2="214.8"/> <line class="lk34" x1="84.5" y1="235" x2="110.4" y2="218.4"/> <line class="lk34" x1="86.9" y1="238.6" x2="112.7" y2="222.1"/> <line class="lk34" x1="89.2" y1="242.3" x2="115.1" y2="225.7"/> <line class="lk34" x1="91.6" y1="245.9" x2="117.4" y2="229.4"/> </g> </g> </g> </g><g><g> <path class="lk26" d="M133.2,314.2l0-110.4c0-2.5,2-4.5,4.5-4.5l82.3,0c2.5,0,4.5,2,4.5,4.5l0,110.4 c0,2.5-2,4.5-4.5,4.5l-82.3,0C135.2,318.6,133.2,316.6,133.2,314.2z"/> <path class="lk5" d="M128.4,310.6l0-110.4c0-2.5,2-4.5,4.5-4.5l82.3,0c2.5,0,4.5,2,4.5,4.5l0,110.4 c0,2.5-2,4.5-4.5,4.5l-82.3,0C130.4,315,128.4,313,128.4,310.6z"/> <rect x="120.7" y="216.1" transform="matrix(-3.229924e-05 1 -1 -3.229924e-05 429.3285 81.3636)" class="lk27" width="106.5" height="78.6"/> <g> <g> <circle class="lk1" cx="149.4" cy="226.2" r="5.3"/> <path class="lk5" d="M146.2,225.2l2.8,3.5c0,0,4.7-5.4,6.2-7c0,0-3.8,2.8-6.3,5.3L146.2,225.2z"/> </g> <g> <rect x="159.9" y="221" class="lk5" width="28.5" height="2.5"/> <rect x="159.9" y="225" class="lk28" width="43.9" height="2.5"/> <rect x="159.9" y="229" class="lk28" width="43.9" height="2.5"/> </g> </g> <g> <g> <circle class="lk1" cx="149.4" cy="247.1" r="5.3"/> <path class="lk5" d="M146.2,246l2.8,3.5c0,0,4.7-5.4,6.2-7c0,0-3.8,2.8-6.3,5.3L146.2,246z"/> </g> <g> <rect x="159.9" y="241.8" class="lk5" width="28.5" height="2.5"/> <rect x="159.9" y="245.8" class="lk28" width="43.9" height="2.5"/> <rect x="159.9" y="249.8" class="lk28" width="43.9" height="2.5"/> </g> </g> <g> <g> <circle class="lk1" cx="149.4" cy="267.9" r="5.3"/> <path class="lk5" d="M146.2,266.9l2.8,3.5c0,0,4.7-5.4,6.2-7c0,0-3.8,2.8-6.3,5.3L146.2,266.9z"/> </g> <g> <rect x="159.9" y="262.7" class="lk5" width="28.5" height="2.5"/> <rect x="159.9" y="266.7" class="lk28" width="43.9" height="2.5"/> <rect x="159.9" y="270.7" class="lk28" width="43.9" height="2.5"/> </g> </g> <g> <g> <circle class="lk1" cx="149.4" cy="288.8" r="5.3"/> <path class="lk5" d="M146.2,287.7l2.8,3.5c0,0,4.7-5.4,6.2-7c0,0-3.8,2.8-6.3,5.3L146.2,287.7z"/> </g> <g> <rect x="159.9" y="283.5" class="lk5" width="28.5" height="2.5"/> <rect x="159.9" y="287.5" class="lk28" width="43.9" height="2.5"/> <rect x="159.9" y="291.5" class="lk28" width="43.9" height="2.5"/> </g> </g> <g> <path class="lk17" d="M190.7,192.6l-33.5,0c-2,0-3.7,1.6-3.7,3.7l0,5.5c0,2,1.6,3.7,3.7,3.7l33.5,0 c2,0,3.7-1.6,3.7-3.7l0-5.5C194.4,194.2,192.8,192.6,190.7,192.6z"/> <path class="lk26" d="M192.1,192.8c0.1,0.3,0.2,0.7,0.2,1.1v5.5c0,2-1.6,3.7-3.7,3.7h-33.5 c-0.5,0-1-0.1-1.4-0.3c0.5,1.5,1.9,2.6,3.5,2.6h33.5c2,0,3.7-1.6,3.7-3.7v-5.5C194.4,194.7,193.4,193.4,192.1,192.8z"/> <path class="lk5" d="M186.2,197.8h-24.5c-0.8,0-1.4-0.6-1.4-1.4l0,0c0-0.8,0.6-1.4,1.4-1.4h24.5 c0.8,0,1.4,0.6,1.4,1.4l0,0C187.7,197.1,187,197.8,186.2,197.8z"/> </g> <path class="lk26" d="M219.6,201l0,108.8c0,2.9-2.4,5.3-5.3,5.3h-80.6c-2.9,0-5.3-2.4-5.3-5.3v-4.2l76.1,0 c2.9,0,5.3-2.4,5.3-5.3l0-104.6h4.5C217.2,195.7,219.6,198,219.6,201z"/> </g> </g>
-<path d="M161,291H201" fill="none" stroke="#0A5491" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="40" stroke-dashoffset="40"><animate attributeName="stroke-dashoffset" values="40;0;0;0" keyTimes="0;.62;.85;1" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.62;.85;1" dur="2.4s" repeatCount="indefinite"/></path>
-<g><animateTransform attributeName="transform" type="translate" values="-10 0;30 0;30 -6;-10 -6;-10 0" keyTimes="0;.62;.68;.95;1" dur="2.4s" repeatCount="indefinite"/><g> <path class="lk26" d="M238,237.1l-1-1.2l-1-1.3c-1.4-1.7-3.9-1.9-5.6-0.5l-6.2,5.1l-0.3,0.2l-4.7,3.9l-0.3,0.2 l-41.1,34.1l-0.1,0.2l-1.3,2.5l-2.1,4.3l-2.2,4.3l-0.5,1l0,0l0,0l5.7-1.6l2-0.6l5.4-1.5l0.3-0.1l0,0l42.2-34.9l3.9-3.2l0.2-0.2 l6.2-5.1c0.5-0.4,0.8-0.9,1-1.4C239.1,240,239,238.3,238,237.1z"/> <g> <g> <path class="lk17" d="M234.6,239.3l-6.2,5.1l-0.2,0.2l-4.7,3.9l-0.2,0.2l-41.2,34.1l-0.3,0.1l-7.3,2.1 l-5.7,1.6l2.6-5.3l3.4-6.8l0.1-0.2l41.1-34.1l0.3-0.2l4.7-3.9l0.3-0.2l6.2-5.1c1.7-1.4,4.2-1.2,5.6,0.5l2,2.5 C236.5,235.4,236.3,237.9,234.6,239.3z"/> <path class="lk29" d="M234.6,239.3l-7.5,6.2l-6.9-8.8l7.3-6c1.7-1.4,4.2-1.2,5.6,0.5l2,2.5 C236.5,235.4,236.3,237.9,234.6,239.3z"/> <polygon class="lk0" points="228.4,244.4 228.2,244.6 223.5,248.5 216.1,240.1 216.4,239.8 221,236 "/> <polygon class="lk30" points="174.9,274.4 181.8,282.8 174.5,284.9 168.8,286.5 171.4,281.2        "/> <polygon class="lk5" points="171.4,281.2 174.5,284.9 168.8,286.5        "/> <path class="lk26" d="M234.1,232.4l1,1.2c1.4,1.7,1.2,4.2-0.5,5.6l-52.5,43.5l-0.3,0.1l-7.3,2.1l-5.7,1.6 L234.1,232.4z"/> </g> </g> </g> </g>
-<g><animateTransform attributeName="transform" type="rotate" from="0 174 255" to="360 174 255" dur="5s" repeatCount="indefinite"/><g transform="translate(-22 0)"><g><animateTransform attributeName="transform" type="rotate" from="0 126 264" to="-360 126 264" dur="5s" repeatCount="indefinite"/><g> <path class="lk26" d="M143.3,257.9c-5.5-8.4-16.8-10.7-25.2-5.2c-7.2,4.8-9.9,13.8-7,21.6l-6.9,4.5 c-1.5-1.4-3.9-1.6-5.7-0.4l-22.8,15c0,0,0,0,0,0l-1.1,0.7c-2.2,1.4-2.8,4.3-1.3,6.5l3.1,4.8c1,1.5,2.6,2.2,4.3,2.1 c0.8-0.1,1.5-0.3,2.2-0.7l23.8-15.7c0,0,0,0,0,0c0.2-0.2,0.4-0.3,0.6-0.5c0.1-0.1,0.1-0.1,0.2-0.2c0.2-0.2,0.3-0.4,0.4-0.5 c0,0,0.1-0.1,0.1-0.1c0.1-0.2,0.3-0.5,0.4-0.7c0-0.1,0.1-0.1,0.1-0.2c0.1-0.2,0.1-0.4,0.2-0.6c0-0.1,0-0.1,0-0.2 c0.1-0.3,0.1-0.5,0.1-0.8c0-0.1,0-0.1,0-0.2c0-0.1,0-0.2,0-0.4l0,0c0-0.4-0.1-0.7-0.2-1.1l6.9-4.5c6,5.7,15.4,6.8,22.6,2.1 C146.5,277.6,148.8,266.3,143.3,257.9z"/> <g> <rect x="106.3" y="264.6" transform="matrix(0.5498 0.8353 -0.8353 0.5498 279.3837 31.5901)" class="lk31" width="8.1" height="20.8"/> <path class="lk17" d="M136.5,279.5c-8.4,5.5-19.7,3.2-25.2-5.2c-5.5-8.4-3.2-19.7,5.2-25.2 c8.4-5.5,19.7-3.2,25.2,5.2C147.3,262.7,144.9,274,136.5,279.5z"/> <path class="lk31" d="M134,275.6c-6.2,4.1-14.6,2.4-18.7-3.9c-4.1-6.2-2.4-14.6,3.9-18.7 c6.2-4.1,14.6-2.4,18.7,3.9C141.9,263.2,140.2,271.5,134,275.6z"/> <path class="lk26" d="M134,275.6c-6.2,4.1-14.6,2.4-18.7-3.9c-1.9-2.9-2.6-6.2-2.1-9.4 c0.2,2.3,0.9,4.5,2.2,6.5c4.1,6.2,12.5,8,18.7,3.9c3.3-2.2,5.4-5.6,5.9-9.3C140.3,268.1,138.2,272.9,134,275.6z"/> <path class="lk32" d="M135,258.8c3.1,4.7,1.8,11-2.9,14.1"/> <path class="lk17" d="M75.3,302.4l-4-6c-1.2-1.8-0.7-4.3,1.1-5.5l25.1-16.5c1.8-1.2,4.3-0.7,5.5,1.1l4,6 c1.2,1.8,0.7,4.3-1.1,5.5l-25.1,16.5C79,304.7,76.5,304.2,75.3,302.4z"/> <path class="lk26" d="M105.3,287.4l-23.8,15.7c-2.2,1.4-5.1,0.8-6.5-1.3l-3.1-4.8c-1.4-2.2-0.8-5.1,1.3-6.5 l1.1-0.7c0.1,0.7,0.3,1.5,0.8,2.2l3.1,4.8c1.4,2.2,4.3,2.8,6.5,1.3l22.8-15C107.5,284.7,106.8,286.4,105.3,287.4z"/> </g> </g> </g></g></g>
-</svg><div class="lbar"><b>Sedang memproses berkas...</b><span id="lt-loaderTxt">Menyiapkan proses...</span></div></div>
+    <div class="loader hide" id="lt-loader" role="status" aria-live="polite"><div class="lspin" aria-hidden="true"></div><div class="lbar"><b>Sedang memproses berkas...</b><span id="lt-loaderTxt">Menyiapkan proses...</span></div></div>
     <pre id="lt-log" aria-live="polite"></pre>
     <div id="lt-notes"></div>
     <div id="lt-review"></div>
@@ -964,6 +956,7 @@ body>header img.logo:not(.logo-l){height:clamp(22px,3.3vw,40px);max-width:30vw}
       <button type="button" class="btn ghost" id="lt-dlXls">Download file Excel</button>
       <button type="button" class="btn ghost" id="lt-dlPdf">Download file PDF</button>
     </div>
+    <div class="gtools"><button type="button" class="btn ghost" id="lt-dlRekap" disabled title="Pilih jenis berkas SPPD">Rekap Dari Database</button></div>
     <div class="hint" id="lt-dlHint"></div>
     <div class="results" id="lt-dlList" aria-live="polite"></div>
     <div class="dlbar"><button type="button" class="btn ghost" id="lt-dlRefresh">Muat ulang data</button><span id="lt-dlCount" class="chip hide"></span></div>
@@ -3963,9 +3956,8 @@ function unitOptions(sel) {
   return list.map(u => `<option ${u === sel ? 'selected' : ''}>${esc(u)}</option>`).join('') + '<option value="__new">Lainnya...</option>';
 }
 function setLoader(on) {
-  const L = $('loader'), rv = $('review'), hide = !on || (rv && rv.childElementCount > 0), svg = L.querySelector('svg');
-  L.classList.toggle('hide', hide);
-  try { if (hide || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) svg.pauseAnimations(); else svg.unpauseAnimations(); } catch (e) {}
+  const rv = $('review');
+  $('loader').classList.toggle('hide', !on || (rv && rv.childElementCount > 0));
 }
 new MutationObserver(() => setLoader(S.busy)).observe($('review'), { childList: true });
 function render() {
@@ -3976,7 +3968,6 @@ function render() {
   $('dropTitle').textContent = S.menu === 'BBM' ? 'Seret file Data Transaksi BBM ke sini (maks. ' + MAX_BBM + ' file)' : 'Seret file PDF SPPD ke sini';
   $('dropSub').textContent = S.menu === 'BBM' ? 'format .xlsx (boleh beberapa file, maksimal ' + MAX_BBM + '), atau klik untuk memilih' : 'format .pdf (boleh beberapa file), atau klik untuk memilih';
   $('optDupWrap').classList.toggle('hide', S.menu !== 'BBM');
-  $('enginePanel').classList.toggle('hide', S.menu !== 'SPPD');
   $('periodHint').textContent = G_
     ? 'Periode (bulan dan tahun) dibaca otomatis dari isi PDF bukti bayar. Penggabungan antar periode hanya berlaku untuk BBM dan SPPD.'
     : 'Periode tagihan (bulan dan tahun) dibaca otomatis dari isi berkas' + (S.menu === 'BBM' ? ' (tanggal transaksi)' : ' (tanggal berangkat)') + '. Bila satu berkas memuat beberapa bulan, data dipisah per bulan. Bulan yang filenya sudah ada di database otomatis digabung ke file tersebut; bulan yang belum ada dibuat sebagai file baru.';
@@ -4097,10 +4088,10 @@ async function pageJpeg(page, quality) {
   const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', quality)); cv.width = cv.height = 0;
   return blob;
 }
+// Link deploy SppdFoto.gs (penyimpanan foto SPPD)
+const SPPD_FOTO_URL = 'https://script.google.com/macros/s/AKfycby43AaDrhSM80SgUtp2CJt2ZV_Fbg8ct7xRnZYlpnbrxVrDztQtEutIcqPLbF9K69sDgg/exec';
 async function pdfGs(fn, ...args) {
-  const url = $('pdfApi').value.trim();
-  if (!url) throw new Error('URL penyimpanan foto SPPD belum diisi.');
-  const j = await (await fetch(url, { method: 'POST', body: JSON.stringify({ fn, args }) })).json();
+  const j = await (await fetch(SPPD_FOTO_URL, { method: 'POST', body: JSON.stringify({ fn, args }) })).json();
   if (!j.ok) throw new Error(j.error);
   return j.data;
 }
@@ -4453,19 +4444,9 @@ function layoutLines(words) {
     return out;
   }).filter(Boolean);
 }
-/* PaddleOCR: tanpa alamat server, dijalankan langsung di browser (PaddleOCR.js) */
+/* PaddleOCR dijalankan langsung di browser (PaddleOCR.js), tanpa server */
 let paddleWeb = null;
 async function ocrReader() {
-  const srv = $('srv').value.trim().replace(/\/+$/, '');
-  if (srv) {
-    try { if (!(await (await fetch(srv + '/health')).json()).ok) throw 0; }
-    catch (e) { throw new Error('Server PaddleOCR tidak terhubung. Kosongkan alamatnya untuk membaca di browser.'); }
-    return async (img, n) => {
-      const r = await fetch(srv + '/ocr', { method: 'POST', body: img }), j = await r.json();
-      if (!r.ok) throw new Error(`PaddleOCR halaman ${n}: ${j.error || r.status}`);
-      return j.words;
-    };
-  }
   if (!paddleWeb) {
     log('Memuat PaddleOCR di browser (pertama kali agak lama)...');
     paddleWeb = import('https://esm.sh/@paddleocr/paddleocr-js@0.4.2?deps=onnxruntime-web@1.22.0')
@@ -4899,10 +4880,6 @@ async function convertGaji(items) {
 $('btnSave').onclick = saveAll;
 $('dlXls').onclick = () => { S.dl.fmt = 'xls'; renderDl(); };
 $('dlPdf').onclick = () => { S.dl.fmt = 'pdf'; renderDl(); };
-const pdfKey = 'lt_pdf_api';
-if (location.port === '8765') $('srv').value = location.origin;
-$('pdfApi').value = store.get(pdfKey) || 'https://script.google.com/macros/s/AKfycby43AaDrhSM80SgUtp2CJt2ZV_Fbg8ct7xRnZYlpnbrxVrDztQtEutIcqPLbF9K69sDgg/exec';
-$('pdfApi').onchange = () => { try { localStorage.setItem(pdfKey, $('pdfApi').value.trim()); } catch (e) {} };
 $('btnConvert').onclick = async () => {
   if (S.busy) return;
   if (PENDING.length && !confirm('Hasil sebelumnya belum disimpan dan akan dibuang. Lanjutkan?')) return;
@@ -4988,6 +4965,65 @@ async function buildPdf(y, m, unit, say) {
   }
   downloadBytes(`SPPD_${MONTHS[m - 1]}_${y}_${slug(unit)}.pdf`, await doc.save(), 'application/pdf');
 }
+/* ---------- Rekap Dari Database: baca ulang foto SPPD tersimpan, susun ulang Excel periode terpilih ---------- */
+async function rekapDariDatabase() {
+  const y = +$('dlTahun').value, m = +$('dlBulan').value;
+  if (S.busy || !y || !m) return;
+  if (PENDING.length && !confirm('Hasil sebelumnya belum disimpan dan akan dibuang. Lanjutkan?')) return;
+  const label = keyLabel(monthKey(y, m)), name = fname('SPPD', m, y, 'Semua Unit');
+  PENDING.length = 0; $('results').innerHTML = ''; $('btnSave').classList.add('hide'); $('notes').innerHTML = ''; $('log').innerHTML = '';
+  S.busy = true; $('loaderTxt').textContent = 'Mengambil foto dari database...'; showTab('conv'); render();
+  try {
+    const found = await pdfGs('sppdUnits', String(y), m), units = Object.keys(found).filter(u => found[u]);
+    if (!units.length) throw new Error(`Belum ada foto SPPD di database untuk periode ${label}.`);
+    const read = await ocrReader(), rows = [];
+    for (const unit of units) {
+      const ids = await pdfGs('sppdPhotos', String(y), m, unit);
+      let cur = null, forms = 0;
+      for (let i = 0; i < ids.length; i++) {
+        log(`${unit}: membaca foto ${i + 1}/${ids.length}...`);
+        const img = new Blob([LT.xl.b64ToU8(await pdfGs('sppdPhoto', ids[i]))], { type: 'image/jpeg' });
+        const lines = layoutLines(await read(img, i + 1)), type = classify(lines);
+        if (type === 'form') { cur = { unit, file: 'Database', id: ids[i], pageNo: i + 1, form: parseForm(lines), bukti: 0, use: true }; rows.push(cur); forms++; }
+        else if (cur && type === 'receipt') cur.bukti++;
+      }
+      if (forms < found[unit]) note('w', `<b>${esc(unit)}</b>: ada ${found[unit]} surat di database, tetapi hanya ${forms} formulir yang terbaca.`);
+    }
+    if (!rows.length) throw new Error('Tidak ada formulir SPPD yang terbaca dari foto.');
+    canonNames(rows);
+    log('Menunggu pemeriksaan data di layar...', 'w');
+    const seen = new Set(), perUnit = new Map();
+    (await reviewRows(rows)).filter(r => r.use).forEach(r => {
+      const d = String(r.form.tgl_berangkat || '');
+      if (+d.slice(0, 4) !== y || +d.slice(5, 7) !== m) { note('w', `${esc(r.form.nama)} (${esc(d)}) di luar periode ${label}, tidak dimasukkan.`); return; }
+      const key = [r.unit, d, U(r.form.nama).replace(/[^A-Z]/g, ''), r.form.nomor_sppd].join('|');
+      if (seen.has(key)) { note('w', `${esc(r.form.nama)} (${esc(d)}): foto surat ganda, dihitung sekali.`); return; }
+      seen.add(key);
+      if (!perUnit.has(r.unit)) perUnit.set(r.unit, []);
+      perUnit.get(r.unit).push({ pageNo: r.pageNo, type: 'form', form: r.form, receipts: [], hash: r.id });
+    });
+    const rank = u => { const i = UNITS.indexOf(u); return i < 0 ? 99 : i; };
+    const data = Array.from(perUnit.keys()).sort((a, b) => rank(a) - rank(b)).map(n => ({ name: n, trips: LT.sppd.groupUnit(perUnit.get(n), {}) })).filter(u => u.trips.length);
+    if (!data.length) throw new Error('Tidak ada perjalanan yang bisa direkap.');
+    data.forEach(u => u.trips.forEach(t => { t.notes.date = t.notes.date.filter(n => !/tetap masuk rekap periode/.test(n)); }));
+    log(`Menyusun Excel rekap ${label}...`);
+    const out = await LT.sppd.build({ units: data, tpl: LT.xl.b64ToU8(TPL.sppd), bulan: m, tahun: y });
+    const ex = findExisting(await loadExisting(), 'SPPD', name);
+    if (ex) {
+      const oldBytes = await fetchBytes(ex);
+      let info = 'isi file lama tidak bisa dibaca';
+      try { const trips = (await readSppdResult(oldBytes)).flatMap(u => u.trips); info = `file lama ${trips.length} perjalanan, ${rp(trips.reduce((a, t) => a + t.lump + t.pen + t.ang, 0))}`; } catch (e) {}
+      if (!confirm(`Timpa file ${label}?\n\nSekarang: ${info}.\nHasil dari database: ${out.trips} perjalanan, ${rp(out.total)}.\n\nData yang fotonya tidak ada di database akan hilang. Salinan file lama akan diunduh sebagai cadangan.`)) throw new Error('Dibatalkan. File lama tidak diubah.');
+      downloadBytes('CADANGAN_' + name, oldBytes, XLSX_MIME);
+    }
+    const sm = { n: out.trips, lump: out.lump, reim: out.pen + out.ang, rp: out.total, units: data.map(u => [u.name, u.trips.length, u.trips.reduce((a, t) => a + t.lump, 0), u.trips.reduce((a, t) => a + t.pen + t.ang, 0)]) };
+    addResult(await saveResult('SPPD', name, out.bytes, null, sm), `${label}: ${out.trips} perjalanan, ${rp(out.total)}. Tekan "Simpan Data" untuk ${ex ? 'menimpa file lama' : 'menyimpan file'}.`);
+    $('btnSave').classList.remove('hide'); $('btnSave').disabled = false;
+  } catch (e) { note('e', `<b>Rekap dari database:</b> ${esc(e.message)}`); }
+  S.busy = false; render();
+}
+$('dlRekap').onclick = rekapDariDatabase;
+
 function renderDl() {
   const D = S.dl, cur = { y: $('dlTahun').value, m: $('dlBulan').value, k: $('dlJenis').value };
   const years = Array.from(new Set(D.files.map(f => f.year))).sort((a, b) => b - a);
@@ -5007,6 +5043,7 @@ function renderDl() {
   const k = $('dlJenis').value, list = $('dlList'), hint = $('dlHint'), cnt = $('dlCount');
   cnt.classList.toggle('hide', !D.loaded); cnt.textContent = D.files.length + ' berkas di database';
   $('dlRefresh').disabled = D.loading;
+  $('dlRekap').disabled = k !== 'SPPD' || D.loading || S.busy;
   list.innerHTML = '';
   $('dlFmt').classList.toggle('hide', k !== 'SPPD');
   $('dlXls').setAttribute('aria-pressed', String(D.fmt !== 'pdf')); $('dlPdf').setAttribute('aria-pressed', String(D.fmt === 'pdf'));
